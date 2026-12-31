@@ -7,7 +7,7 @@ namespace LastShift;
 
 /// <param name="Taken">What it does besides giving its items.</param>
 /// <param name="Once">Whether it is not offered again once it was picked.</param>
-internal sealed record Card(string Kind, string Tint, string Name, string Text, List<Grant> Items, Action Taken = null, bool Once = false);
+internal sealed record Card(string Kind, string Tint, string Name, string Text, List<Grant> Items, Action Taken = null, bool Once = false, Func<string> GunText = null);
 
 /// <summary>The deck. Every offer has something to stay alive with, a gun, and something that changes how the run plays.</summary>
 internal static class Cards
@@ -45,7 +45,7 @@ internal static class Cards
     private static readonly Random Random = new();
 
     /// <summary>The perks of this run, for the screen.</summary>
-    public static string Collection => string.Join("\n", Taken);
+    public static string Collection => string.Join("\n", Taken.Select(Strings.Get));
 
     /// <summary>The gun picked last.</summary>
     public static Gun Gun { get; private set; }
@@ -280,7 +280,7 @@ internal static class Cards
             var card = Pick(Powers().Concat(Survival()).ToList());
             card.Taken();
             Remember(card);
-            Scoring.Say($"Mystery box: {card.Name}");
+            Scoring.Say(Strings.Get("Mystery box: ") + Strings.Get(card.Name));
             LastShiftPlugin.Detail($"Mystery box: {card.Name}.");
         }
     }
@@ -304,7 +304,8 @@ internal static class Cards
     {
         var slots = gun.Pistol ? PistolSlots : LongSlots;
         var items = Gear.Armed(gun, slots);
-        var text = $"{Gear.Describe(items[0].Item.Cast<Weapon>(), gun)}{(kind == "FIRST GUN" ? "" : "\n<color=#9A9A9A>Replaces your gun</color>")}";
-        return new(kind, tint, gun.Name, text, items, () => Gun = gun, true);
+        var describe = Gear.Describe(items[0].Item.Cast<Weapon>(), gun);
+        string GunText() => describe() + (kind == "FIRST GUN" ? "" : $"\n<color=#9A9A9A>{Strings.Get("Replaces your gun")}</color>");
+        return new(kind, tint, gun.Name, "", items, () => Gun = gun, true, GunText);
     }
 }

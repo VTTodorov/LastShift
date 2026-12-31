@@ -133,7 +133,7 @@ internal static class Loot
         foreach (var drop in Drops)
         {
             var place = drop.Shown != null ? drop.Shown.transform.position : drop.Place;
-            yield return (place + Vector3.up * 0.4f, drop.Heal == null ? "<color=#E0C060>AMMO</color>" : "<color=#7CC47C>HEAL</color>");
+            yield return (place + Vector3.up * 0.4f, drop.Heal == null ? Strings.Get("<color=#E0C060>AMMO</color>") : Strings.Get("<color=#7CC47C>HEAL</color>"));
         }
     }
 
@@ -171,7 +171,7 @@ internal static class Loot
         if (drop.Heal == null)
         {
             Gear.OpenPack();
-            Scoring.Say("Ammo pack");
+            Scoring.Say(Strings.Get("Ammo pack"));
         }
         else
         {
@@ -196,18 +196,14 @@ internal static class Loot
         {
             var world = Singleton<GameWorld>.Instance;
             var list = world.LootList;
-            var cleared = 0;
             for (var i = 0; i < list.Count; i++)
             {
                 var body = list[i]?.TryCast<Corpse>();
-                if (body != null && body.PlayerProfileID != world.MainPlayer.ProfileId && body.gameObject.activeSelf)
+                if (body != null && body.PlayerProfileID != world.MainPlayer.ProfileId && body.gameObject.activeSelf && WaveCleanup.ShouldClear(body))
                 {
                     body.gameObject.SetActive(false);
-                    cleared++;
                 }
             }
-
-            LastShiftPlugin.Detail($"Cleared {cleared} bodies.");
         }
         catch (Exception exception)
         {

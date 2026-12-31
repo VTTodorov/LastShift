@@ -189,15 +189,22 @@ internal static class Gear
         return grants;
     }
 
-    public static string Describe(Weapon weapon, Gun gun)
+    public static Func<string> Describe(Weapon weapon, Gun gun)
     {
         var modes = (Weapon.EFireMode[])weapon.FireMode.AvailableEFireModes;
         var speed = Array.IndexOf(modes, Weapon.EFireMode.fullauto) >= 0 ? "Full auto" : Array.IndexOf(modes, Weapon.EFireMode.burst) >= 0 ? "Bursts" : weapon.BoltAction ? "Bolt action" : "Single shots";
         var rounds = weapon.GetCurrentMagazine()?.MaxCount ?? weapon.Chambers.Length;
-var ammo = Create(gun.Ammo).Cast<Ammo>();
+        var ammo = Create(gun.Ammo).Cast<Ammo>();
         var stats = ammo.AmmoTemplate;
-        return $"{speed}, {rounds} round{(rounds == 1 ? "" : "s")}\n{(gun.Spares == 0 ? "" : $"{Spares(gun)} spare magazines, ")}{LooseRounds(gun)} loose rounds\n"
-            + AmmoText.Describe(ammo.Name.Localized(), stats.Damage, stats.PenetrationPower, stats.ProjectileCount);
+        var name = ammo.Name.Localized();
+        var damage = stats.Damage;
+        var penetration = stats.PenetrationPower;
+        var pellets = stats.ProjectileCount;
+        var spares = Spares(gun);
+        var loose = LooseRounds(gun);
+        return () => Strings.Format("{0}, {1} {2}\n{3}{4} loose rounds\n", Strings.Get(speed), rounds,
+                Strings.Get(rounds == 1 ? "round" : "rounds"), gun.Spares == 0 ? "" : Strings.Format("{0} spare magazines, ", spares), loose)
+            + AmmoText.Describe(name, damage, penetration, pellets);
     }
 
     /// <summary>To drag onto an empty magazine, or for guns without one.</summary>

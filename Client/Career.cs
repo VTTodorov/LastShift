@@ -18,7 +18,7 @@ internal static class Career
     public static int Open => Current.Open;
 
     /// <summary>What was unlocked in this run, for the end screen.</summary>
-    public static string News => New.Count == 0 ? "" : $"<color=#E0A040>Unlocked: {string.Join(", ", New)}</color>";
+    public static string News => New.Count == 0 ? "" : $"<color=#E0A040>{Strings.Get("Unlocked: ")}{string.Join(", ", New)}</color>";
 
     public static void RunStarts()
     {
@@ -61,7 +61,7 @@ internal static class Career
     {
         if (Current.Won(Level))
         {
-            New.Add($"level {Current.Open}");
+            New.Add(Strings.Format("level {0}", Current.Open));
         }
 
         LastShiftPlugin.LogSource.LogInfo($"Won at level {Level}. Level {Current.Open} is open.");
@@ -74,7 +74,7 @@ internal static class Career
         foreach (var goal in reached)
         {
             New.Add(goal.RewardText);
-            Scoring.Say($"<color=#E0A040>GOAL: {goal.Text}\nUnlocked: {goal.RewardText}</color>");
+            Scoring.Say(Strings.Format("<color=#E0A040>GOAL: {0}\nUnlocked: {1}</color>", Strings.Get(goal.Text), goal.RewardText));
             LastShiftPlugin.LogSource.LogInfo($"Goal reached: {goal.Text}. Unlocked: {goal.RewardText}.");
         }
 

@@ -23,32 +23,32 @@ public static class KillerText
     {
         if (cause == Cause.Camping)
         {
-            return Text("CAMPING", "You stayed around the same spot for too long");
+            return Text(Strings.Get("CAMPING"), Strings.Get("You stayed around the same spot for too long"));
         }
 
         if (cause == Cause.Fall)
         {
-            return Text("A FALL");
+            return Text(Strings.Get("A FALL"));
         }
 
         if (self)
         {
-            return Text("YOURSELF", cause == Cause.Blast ? "Your own explosion" : cause == Cause.Bleeding ? "You bled out" : "");
+            return Text(Strings.Get("YOURSELF"), cause == Cause.Blast ? Strings.Get("Your own explosion") : cause == Cause.Bleeding ? Strings.Get("You bled out") : "");
         }
 
         if (string.IsNullOrEmpty(who))
         {
-            return Text(cause switch { Cause.Bleeding => "BLOOD LOSS", Cause.Blast => "AN EXPLOSION", _ => "SOMETHING UNKNOWN" });
+            return Text(cause switch { Cause.Bleeding => Strings.Get("BLOOD LOSS"), Cause.Blast => Strings.Get("AN EXPLOSION"), _ => Strings.Get("SOMETHING UNKNOWN") });
         }
 
         var how = cause switch
         {
-            Cause.Blast => "Explosion",
-            Cause.Bleeding => "You bled out after their hit",
+            Cause.Blast => Strings.Get("Explosion"),
+            Cause.Bleeding => Strings.Get("You bled out after their hit"),
             _ => string.Join(", ", new[] { gun, cause == Cause.Shot ? ammo : null }.Where(name => !string.IsNullOrEmpty(name)))
         };
-        var hit = cause is Cause.Shot or Cause.Melee && !string.IsNullOrEmpty(part) ? $"Hit in the {part}" : "";
-        return Text(who, Row(how), Row(hit, $"{metres:0} m away", health < 0 ? "" : health == 0 ? "died too" : $"had {health * 100:0}% health left"));
+        var hit = cause is Cause.Shot or Cause.Melee && !string.IsNullOrEmpty(part) ? Strings.Format("Hit in the {0}", part) : "";
+        return Text(who, Row(how), Row(hit, Strings.Format("{0:0} m away", metres), health < 0 ? "" : health == 0 ? Strings.Get("died too") : Strings.Format("had {0:0}% health left", health * 100)));
     }
 
     private static string Row(params string[] parts)
@@ -58,7 +58,7 @@ public static class KillerText
 
     private static string Text(string title, params string[] rows)
     {
-        var lines = new List<string> { "<size=17>KILLED BY</size>", $"<size=30><color=#FF5050><b>{title}</b></color></size>" };
+        var lines = new List<string> { Strings.Get("<size=17>KILLED BY</size>"), $"<size=30><color=#FF5050><b>{title}</b></color></size>" };
         lines.AddRange(rows.Where(row => row.Length > 0));
         return string.Join("\n", lines);
     }

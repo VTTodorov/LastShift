@@ -121,7 +121,7 @@ internal static class Run
             _reviving = false;
             Camping.Reset();
             Perks.Revive();
-            Scoring.Say("<color=#E0A040>SECOND LIFE</color>");
+            Scoring.Say(Strings.Get("<color=#E0A040>SECOND LIFE</color>"));
         }
 
         if (me.HealthController?.IsAlive != true)
@@ -130,7 +130,7 @@ internal static class Run
             Camping.Reset();
             Hud.HideCards();
             var score = FinishScore(false);
-            Hud.ShowTitle(score?.Title ?? "YOUR SHIFT IS OVER", $"You died in wave {_wave}. Your own gear is safe.\n{score?.Text}");
+            Hud.ShowTitle(score?.Title ?? Strings.Get("YOUR SHIFT IS OVER"), Strings.Format("You died in wave {0}. Your own gear is safe.\n{1}", _wave, score?.Text));
             LastShiftPlugin.LogSource.LogInfo($"Died in wave {_wave}.");
             return;
         }
@@ -155,7 +155,9 @@ internal static class Run
                 TickChoice();
                 break;
             case Phase.Breather:
-                Hud.ShowTitle($"WAVE {_wave + 1}{(_wave + 1 == WavePlan.Final ? "  -  THE LAST ONE" : WavePlan.IsBossWave(_wave + 1) ? "  -  BOSS" : "")}", $"in {Math.Ceiling(_until - Time.time):0}");
+                Hud.ShowTitle(Strings.Format("WAVE {0}", _wave + 1)
+                    + (_wave + 1 == WavePlan.Final ? Strings.Get("  -  THE LAST ONE") : WavePlan.IsBossWave(_wave + 1) ? Strings.Get("  -  BOSS") : ""),
+                    Strings.Format("in {0:0}", Math.Ceiling(_until - Time.time)));
                 if (Time.time >= _until)
                 {
                     StartWave();
@@ -167,7 +169,7 @@ internal static class Run
                 Perks.Killed(me, Enemies.NewDeaths);
                 Loot.DropFrom(Enemies.NewDeaths, _wave);
                 Scoring.Fight(me, Enemies.NewDeaths);
-                Hud.ShowTitle($"WAVE {_wave}", $"{Enemies.Left} left");
+                Hud.ShowTitle(Strings.Format("WAVE {0}", _wave), Strings.Format("{0} left", Enemies.Left));
                 if (over)
                 {
                     FinishWave();
@@ -187,6 +189,11 @@ internal static class Run
     /// <returns>Whether the player lives on.</returns>
     public static bool CatchDeath(Player player, EDamageType type)
     {
+        if (OwnsRaid)
+        {
+            WaveCleanup.Capture(player);
+        }
+
         if (player?.IsYourPlayer != true || (!IsOn && _phase != Phase.Down))
         {
             return false;
@@ -249,7 +256,7 @@ internal static class Run
         if (Career.Has(Rule.Cursed))
         {
             var curse = Cards.StartingCurse();
-            Scoring.Say($"<color=#{Red}>Your curse: {curse.Name}</color>\n{curse.Text}");
+            Scoring.Say(Strings.Format("<color=#{0}>Your curse: {1}</color>\n{2}", Red, Strings.Get(curse.Name), Strings.Get(curse.Text)));
             LastShiftPlugin.Detail($"Starting curse: {curse.Name}.");
         }
 
@@ -265,9 +272,11 @@ internal static class Run
         {
             _level == 0 ? null : new("EASIER", Green, Levels.Name(_level - 1), "One level down.", new()),
             new("THIS SHIFT", Blue, Levels.Name(_level), Levels.Describe(_level), new()),
-            _level == Career.Open ? null : new("HARDER", Red, Levels.Name(_level + 1), $"Adds:\n{Levels.Text((Rule)(_level + 1))}", new())
+            _level == Career.Open ? null : new("HARDER", Red, Levels.Name(_level + 1), Strings.Format("Adds:\n{0}", Levels.Text((Rule)(_level + 1))), new())
         };
-        Hud.ShowTitle("CHOOSE YOUR LEVEL", _level == Career.Open && _level < Levels.Highest ? $"Win at {Levels.Name(_level).ToLowerInvariant()} to open level {_level + 1}" : "Hold 2 to start");
+        Hud.ShowTitle(Strings.Get("CHOOSE YOUR LEVEL"), _level == Career.Open && _level < Levels.Highest
+            ? Strings.Format("Win at {0} to open level {1}", Levels.Name(_level).ToLowerInvariant(), _level + 1)
+            : Strings.Get("Hold 2 to start"));
         var option = HeldOption(cards.Count);
         Hud.ShowCards(cards, option, _held / HoldSeconds);
         Hud.ShowList(Career.Describe(4));
@@ -298,10 +307,12 @@ internal static class Run
         var cards = new List<Card>
         {
             new("ENDLESS", Orange, "Keep going", "Pick a card and see how far you get.\nIf you go down, you get half pay. You can leave after every boss wave.", new()),
-            new(next > level ? "NEXT SHIFT" : "ONCE MORE", Blue, Levels.Name(next), $"Take the full pay and start over right here.{(next > level ? $"\nAdds: {Levels.Text((Rule)next)}" : "")}", new()),
+            new(next > level ? "NEXT SHIFT" : "ONCE MORE", Blue, Levels.Name(next), Strings.Get("Take the full pay and start over right here.")
+                + (next > level ? Strings.Format("\nAdds: {0}", Levels.Text((Rule)next)) : ""), new()),
             new("ENOUGH", Green, "Go home", "Leave alive with the full pay.", new())
         };
-        Hud.ShowTitle(level == Levels.Highest ? "YOU BEAT THE HARDEST SHIFT" : "YOU WON THE SHIFT", $"{Levels.Name(level)} beaten\n{Career.News}");
+        Hud.ShowTitle(Strings.Get(level == Levels.Highest ? "YOU BEAT THE HARDEST SHIFT" : "YOU WON THE SHIFT"),
+            Strings.Format("{0} beaten\n{1}", Levels.Name(level), Career.News));
         var option = HeldOption(cards.Count);
         Hud.ShowCards(cards, option, _held / HoldSeconds);
         Hud.ShowList(Career.Describe(4));
@@ -352,10 +363,11 @@ internal static class Run
         }
 
         Hud.Dim(true);
-        Hud.ShowTitle($"YOU WENT DOWN IN WAVE {_wave}", _downScore == null ? "" : $"{_downScore?.Title}\n{_downScore?.Text}{(Career.News.Length > 0 ? "\n" : "")}{Career.News}");
+        Hud.ShowTitle(Strings.Format("YOU WENT DOWN IN WAVE {0}", _wave), _downScore == null ? "" : $"{_downScore?.Title}\n{_downScore?.Text}{(Career.News.Length > 0 ? "\n" : "")}{Career.News}");
         var cards = new List<Card>
         {
-            new("AGAIN", Green, "Restart", $"A new run right here, without loading the map again.{(Career.Open > 0 ? $"\n\n{Levels.Name(Career.Level)}" : "")}", new()),
+            new("AGAIN", Green, "Restart", Strings.Get("A new run right here, without loading the map again.")
+                + (Career.Open > 0 ? $"\n\n{Levels.Name(Career.Level)}" : ""), new()),
             new("ENOUGH", Red, "Give up", "End the raid. Your own gear is safe.", new())
         };
         if (Career.Open > 0)
@@ -473,6 +485,7 @@ internal static class Run
         _wave++;
         _phase = Phase.Fighting;
         Loot.ClearBodies();
+        WaveCleanup.AfterBodies();
         Spotter.Reset();
         var pmc = Singleton<GameWorld>.Instance.MainPlayer.Side == EPlayerSide.Usec ? "pmcBEAR" : "pmcUSEC";
         var wave = WavePlan.Build(_wave, pmc, Career.Level, Perks.Has(Perk.Overtime), Perks.Has(Perk.Hunted));
@@ -526,9 +539,9 @@ internal static class Run
     private static void TickChoice()
     {
         var mayLeave = _wave > 0 && WavePlan.IsBossWave(_wave);
-        var title = _wave == 0 ? "PICK YOUR FIRST GUN" : $"WAVE {_wave} CLEARED";
-        var hint = mayLeave ? "Pick a card and go on, or hold 0 to leave with double pay" : $"Pick a card  -  {Math.Ceiling(_until - Time.time):0}";
-        Hud.ShowTitle(title, $"{hint}  -  Heals on 4, 5, 6: {Heals.Text}");
+        var title = _wave == 0 ? Strings.Get("PICK YOUR FIRST GUN") : Strings.Format("WAVE {0} CLEARED", _wave);
+        var hint = mayLeave ? Strings.Get("Pick a card and go on, or hold 0 to leave with double pay") : Strings.Format("Pick a card  -  {0:0}", Math.Ceiling(_until - Time.time));
+        Hud.ShowTitle(title, Strings.Format("{0}  -  Heals on 4, 5, 6: {1}", hint, Heals.Text));
 
         // Someone who may leave can think about it for as long as they want.
         if (mayLeave)
@@ -538,7 +551,7 @@ internal static class Run
 
         var option = HeldOption(mayLeave ? LeaveOption + 1 : _cards.Count);
         Hud.ShowCards(_cards, option, _held / HoldSeconds);
-        Hud.ShowList(_wave == 0 ? Career.Describe(4) : Cards.Collection.Length == 0 ? "" : $"<b>YOUR PERKS</b>\n{Cards.Collection}");
+        Hud.ShowList(_wave == 0 ? Career.Describe(4) : Cards.Collection.Length == 0 ? "" : Strings.Get("<b>YOUR PERKS</b>\n") + Cards.Collection);
         if (_held >= HoldSeconds)
         {
             if (option == LeaveOption)
@@ -588,7 +601,7 @@ internal static class Run
             Career.Choose(Career.Level + 1);
         }
 
-        Hud.ShowTitle(score?.Title ?? "SHIFT DONE", $"You survived {_wave} waves.\n{score?.Text}\n{Career.News}");
+        Hud.ShowTitle(score?.Title ?? Strings.Get("SHIFT DONE"), Strings.Format("You survived {0} waves.\n{1}", _wave, score?.Text) + $"\n{Career.News}");
         LastShiftPlugin.LogSource.LogInfo($"Leaving after wave {_wave} through {exit}.");
         game.Stop(me.ProfileId, ExitStatus.Survived, exit, 0);
     }
@@ -619,6 +632,7 @@ internal static class Run
         _reviving = _won = false;
         _wave = 0;
         _cards = new();
+        WaveCleanup.EndRaid();
         Enemies.Reset();
         Perks.Reset();
         Gear.Reset();

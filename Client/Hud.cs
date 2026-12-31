@@ -19,11 +19,14 @@ internal static class Hud
     private static TextMeshProUGUI _perks;
     private static Image _shade;
     private static readonly Color BackColor = new(0, 0, 0, 0.6f);
-    private static readonly Vector2 CardSize = new(420, 290);
+    private static readonly Vector2 CardSize = new(420, 390);
     private const float CardGap = 24;
     private const float CardPadding = 18;
 
-    private sealed record CardView(Image Back, TextMeshProUGUI Kind, TextMeshProUGUI Name, TextMeshProUGUI Text, TextMeshProUGUI Key);
+    private sealed record CardView(Image Back, TextMeshProUGUI Kind, TextMeshProUGUI Name, TextMeshProUGUI Text, TextMeshProUGUI Key)
+    {
+        public readonly WeaponPreview Preview = new();
+    }
 
     private static readonly List<CardView> Cards = new();
     private static Image _titleBack;
@@ -101,14 +104,18 @@ internal static class Hud
             var view = Cards[i];
             var card = i < cards.Count ? cards[i] : null;
             view.Back.gameObject.SetActive(card != null);
-            if (card != null)
+            if (card == null)
+            {
+                view.Preview.Clear();
+            }
+            else
             {
                 view.Back.rectTransform.anchoredPosition = new Vector2((i - (cards.Count - 1) / 2f) * (CardSize.x + CardGap), 0);
                 view.Back.color = i == held ? Color.Lerp(CardColor, HeldColor, 0.3f + progress * 0.7f) : CardColor;
-                view.Kind.text = $"<color=#{card.Tint}>{card.Kind}</color>";
-                view.Name.text = card.Name;
-                view.Text.text = card.Text;
-                view.Key.text = $"Hold <b>{i + 1}</b>";
+                view.Kind.text = $"<color=#{card.Tint}>{Strings.Get(card.Kind)}</color>";
+                view.Name.text = Strings.Get(card.Name);
+                view.Preview.Show(card, view.Text);
+                view.Key.text = Strings.Format("Hold <b>{0}</b>", i + 1);
             }
         }
     }
@@ -123,6 +130,7 @@ internal static class Hud
 
         foreach (var view in Cards)
         {
+            view.Preview.Clear();
             if (view.Back != null)
             {
                 view.Back.gameObject.SetActive(false);
@@ -208,8 +216,8 @@ internal static class Hud
         _perksBack = Back(new Vector2(0, 0.8f), new Vector2(0, 1), new Vector2(18, 10));
         _warningBack = Back(new Vector2(0.5f, 0.74f), new Vector2(0.5f, 0.5f), Vector2.zero);
         _warning = Label(_root.transform, new Vector2(0.5f, 0.74f), new Vector2(1000, 90), 26);
-        _killerBack = Back(new Vector2(0.5f, 0.41f), new Vector2(0.5f, 0.5f), Vector2.zero);
-        _killer = Label(_root.transform, new Vector2(0.5f, 0.41f), new Vector2(1000, 160), 21);
+        _killerBack = Back(new Vector2(0.5f, 0.30f), new Vector2(0.5f, 0.5f), Vector2.zero);
+        _killer = Label(_root.transform, new Vector2(0.5f, 0.30f), new Vector2(1000, 160), 21);
         _title = Label(_root.transform, new Vector2(0.5f, 0.9f), new Vector2(1400, 60), 38);
         _subtitle = Label(_root.transform, new Vector2(0.5f, 0.855f), new Vector2(1400, 40), 21);
         _subtitle.alignment = TextAlignmentOptions.Top;
@@ -227,10 +235,10 @@ internal static class Hud
         {
             var back = new GameObject("Card").AddComponent<Image>();
             back.rectTransform.SetParent(_root.transform, false);
-            back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.64f);
+            back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.594f);
             back.rectTransform.sizeDelta = CardSize;
             back.raycastTarget = false;
-            Cards.Add(new(back, Row(back, 12, 22, 16, 16), Row(back, 36, 38, 18, 28, FontStyles.Bold), Row(back, 82, 164, 13, 20), Row(back, 252, 26, 18, 18)));
+            Cards.Add(new(back, Row(back, 12, 22, 16, 16), Row(back, 36, 38, 18, 28, FontStyles.Bold), Row(back, 82, 264, 13, 20), Row(back, 352, 26, 18, 18)));
             back.gameObject.SetActive(false);
         }
     }
@@ -283,6 +291,38 @@ internal static class Hud
         label.alignment = TextAlignmentOptions.Center;
         label.fontSize = fontSize;
         label.raycastTarget = false;
+        CheckFont(label);
         return label;
+    }
+
+    // Labels are reused across language switches. Check at creation only.
+    private static TMP_FontAsset fallback;
+    private static bool searched;
+    private static bool SupportsRussian(TMP_FontAsset font) =>
+        font && font.HasCharacter((int)'Я') && font.HasCharacter((int)'ж')
+        && font.HasCharacter((int)'ё') && font.HasCharacter((int)'A');
+
+    internal static void CheckFont(TMP_Text label)
+    {
+        try
+        {
+            if (SupportsRussian(label.font)) return;
+            if (!searched)
+            {
+                searched = true;
+                foreach (var font in UnityEngine.Resources.FindObjectsOfTypeAll<TMP_FontAsset>())
+                {
+                    if (!SupportsRussian(font)) continue;
+                    if (!fallback) fallback = font;
+                    if (font.name.Contains("Bender"))
+                    {
+                        fallback = font;
+                        break;
+                    }
+                }
+            }
+            if (fallback) label.font = fallback;
+        }
+        catch (System.Exception) { /* Leave the original TMP font and fallback chain intact. */ }
     }
 }

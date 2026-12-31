@@ -129,6 +129,7 @@ public record ScoreRequest : IRequestData
     public int Waves { get; set; }
     public int Kills { get; set; }
     public bool Survived { get; set; }
+    public string Language { get; set; }
 }
 
 /// <summary>The foreman pays for every run, however it ended. No trader does it, so that the pay stays apart from the rewards of quests.</summary>
@@ -143,20 +144,6 @@ public sealed class Paymaster(MailSendService mail, SaveServer saves, ISptLogger
 
     private static readonly MongoId Roubles = new("5449016a4bdc2d6f028b456f");
     private static readonly MongoId ForemanId = new("6b34f1a05c0a5e0000000002");
-
-    private static readonly string[] Praise =
-    [
-        "You walked out of there on your own feet. Good work. Here is your full pay.",
-        "The plant is quiet and you are alive. That is worth full pay.",
-        "Not many come back from that shift. You did. Full pay, as agreed."
-    ];
-
-    private static readonly string[] Comfort =
-    [
-        "They carried you out, but you made them pay for it. Here is half, for your trouble.",
-        "Not your best shift. Half pay, and try to stay on your feet next time.",
-        "You went down fighting. Half pay is what I give for that."
-    ];
 
     /// <returns>The roubles that were sent.</returns>
     public async Task<int> Pay(MongoId session, ScoreRequest run, CancellationToken cancellationToken)
@@ -174,9 +161,7 @@ public sealed class Paymaster(MailSendService mail, SaveServer saves, ISptLogger
             money.Add(new Item { Id = new MongoId(), Template = Roubles, Upd = new Upd { StackObjectsCount = Math.Min(left, LargestStack) } });
         }
 
-        var words = run.Survived ? Praise : Comfort;
-        var text = string.Create(System.Globalization.CultureInfo.InvariantCulture,
-            $"{words[Random.Shared.Next(words.Length)]}\n\nLast Shift: {points:N0} points, {run.Waves} wave{(run.Waves == 1 ? "" : "s")} cleared, {run.Kills} kill{(run.Kills == 1 ? "" : "s")}. {pay:N0} roubles.");
+        var text = PaymentText.Message(run.Language, run.Survived, points, run.Waves, run.Kills, pay);
         var foreman = Foreman();
         Introduce(session, foreman);
         mail.SendUserMessageToPlayer(session, foreman, text, money, SecondsToCollect);

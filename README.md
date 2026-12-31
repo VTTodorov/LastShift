@@ -92,6 +92,18 @@ You get points for kills, headshots, long shots, kills in a row, cleared waves a
 
 The money comes in a message from the Shift Foreman, apart from your quest rewards. You have 30 days to collect it.
 
+## Settings
+
+Open **F12 → VTTodorov-LastShift**, or edit `BepInEx/config/com.vttodorov.lastshift.cfg`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Interface → Language | English | Choose English or Русский for the mod's interface and future payment messages. |
+| Gameplay → Anti-camping | On | Apply the usual warning and damage for staying in one place. Turning it off clears the current penalty. |
+| Gameplay → Clear bot bodies and weapons | On | Hide dead enemies and their leftover weapons at the start of the next wave. Ammo and heal drops keep their usual rules. |
+
+Gun cards show the offered weapon when its icon is available. You can pick a card while the icon loads.
+
 ## Good to know
 
 - Enemies can't be looted during a run, and there is no loot on the map. Some enemies drop ammo or heals instead.
@@ -100,10 +112,9 @@ The money comes in a message from the Shift Foreman, apart from your quest rewar
 - Every wave starts with full health: destroyed limbs, bleeds and fractures are healed too.
 - You don't get hungry or thirsty.
 - The two outside areas, the south yard and the loading area at Gate_o, are closed.
-- Bodies disappear when the next wave starts, which keeps long runs smooth.
 - The end screen says who or what killed you.
 - If you see no enemy for a minute, all of them are marked through the walls until you see one.
-- Camping hurts. After 25 seconds around the same spot you get a warning, and 10 seconds later you start losing health, more and more until you get 7 meters away. A floor up or down counts too.
+- With anti-camping on, camping hurts. After 25 seconds around the same spot you get a warning, and 10 seconds later you start losing health, more and more until you get 7 meters away. A floor up or down counts too.
 - A raid lasts up to 4 hours, so there is time for many runs.
 - Closing the game in the middle of a run pays nothing.
 - Normal Factory raids stay as they are.

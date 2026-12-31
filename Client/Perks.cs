@@ -320,7 +320,7 @@ internal static class Perks
             _guardianReady = false;
             StopEffects(me.ActiveHealthController);
             HealBy(me, health.Maximum / 2);
-            Scoring.Say("Guardian angel");
+            Scoring.Say(Strings.Get("Guardian angel"));
         }
         else if (Has(Perk.Regeneration) && Time.time - _lastHurt >= SecondsUntilRegeneration && health.Current < health.Maximum)
         {

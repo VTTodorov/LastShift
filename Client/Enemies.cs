@@ -85,6 +85,7 @@ internal static class Enemies
         foreach (var player in Hostile())
         {
             now[player.ProfileId] = player;
+            WaveCleanup.Remember(player.ProfileId);
             Wave.See(player.ProfileId, RoleOf(player));
         }
 
