@@ -91,7 +91,7 @@ public class FramePatch : ModulePatch
     [PatchPrefix]
     public static void PatchPrefix()
     {
-        if (_lastFrame == Time.frameCount)
+        if (Coop.Headless || _lastFrame == Time.frameCount)
         {
             return;
         }

@@ -57,7 +57,7 @@ internal static class WaveCleanup
     {
         try
         {
-            if (bots.Count == 0 || !player || player.IsYourPlayer || !player.IsAI) return;
+            if (bots.Count == 0 || !player || player.IsYourPlayer || !Coop.IsBot(player)) return;
             string id = player.ProfileId;
             if (!bots.Contains(id)) return;
             var hands = player.HandsController;
@@ -106,7 +106,7 @@ internal static class WaveCleanup
     private static bool Matches(string itemId, IPlayer owner, string main)
     {
         if (owner != null && (owner.IsYourPlayer || owner.ProfileId == main ||
-            !owner.IsAI || !dead.Contains(owner.ProfileId))) return false;
+            !dead.Contains(owner.ProfileId) || (!owner.IsAI && Coop.Client == null))) return false;
         return weapons.Contains(itemId) || owner != null;
     }
 
@@ -114,7 +114,7 @@ internal static class WaveCleanup
     {
         if (!go || !go.activeInHierarchy || go == main.gameObject || go.transform.IsChildOf(main.transform)) return false;
         var parent = go.GetComponentInParent<Player>();
-        if (parent && (!dead.Contains(parent.ProfileId) || parent.IsYourPlayer || !parent.IsAI)) return false;
+        if (parent && (!dead.Contains(parent.ProfileId) || parent.IsYourPlayer || !Coop.IsBot(parent))) return false;
         go.SetActive(false);
         return true;
     }

@@ -12,8 +12,8 @@ namespace LastShift;
 internal static class MapEntry
 {
     // The server has the name for this id.
-    private const string EntryId = "6b34f1a05c0a5e0000000001";
-    private const string FactoryId = "55f2d3fd4bdc2d5f408b4567";
+    internal const string EntryId = "6b34f1a05c0a5e0000000001";
+    internal const string FactoryId = "55f2d3fd4bdc2d5f408b4567";
     private const string Title = "Last Shift";
 
     // Factory is at 470, 510.
@@ -107,7 +107,7 @@ internal static class MapEntry
             + $"\n\n{Career.Describe(3)}";
     }
 
-    private static LocationSettings.Location Create(LocationSettings.Location factory)
+    internal static LocationSettings.Location Create(LocationSettings.Location factory)
     {
         var entry = factory.MemberwiseClone().Cast<LocationSettings.Location>();
         entry._Id = EntryId;

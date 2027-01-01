@@ -72,6 +72,8 @@ internal static class Menu
     public static void RaidStarts()
     {
         var run = MapEntry.TakeChoice() || _wanted;
+        // Fika already sent /on for this account before entering LocalRaidStarted.
+        if (Coop.Requested) return;
         RequestHandler.GetJson(run ? "/lastshift/on" : "/lastshift/off");
         LastShiftPlugin.Detail(run ? "Asked the server for a run." : "This raid is not a run.");
     }

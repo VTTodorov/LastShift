@@ -79,10 +79,15 @@ internal static class Heals
     public static string PickUp(string id)
     {
         var used = Ours.Find(item => item.StringTemplateId == id && IsUsed(item) && IsCarried(item));
-        if (used != null)
+        if (used != null && Coop.Client == null)
         {
             Refill(used);
             return Strings.Format("{0} refilled", used.ShortName.Localized());
+        }
+        if (used != null)
+        {
+            Ours.Remove(used);
+            Gear.Discard(used);
         }
 
         var grant = Gear.Stored(id);
@@ -131,7 +136,12 @@ internal static class Heals
         var outdated = new List<Item>();
         foreach (var item in Ours)
         {
-            Refill(item);
+            if (Coop.Client != null && IsUsed(item))
+            {
+                outdated.Add(item);
+                continue;
+            }
+            if (Coop.Client == null) Refill(item);
             if (!missing.Remove(item.StringTemplateId))
             {
                 outdated.Add(item);

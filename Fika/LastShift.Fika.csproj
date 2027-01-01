@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Version>1.2.0</Version>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <SPTPath Condition="'$(SPTPath)' == ''">C:\SPT</SPTPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <DebugType>none</DebugType>
+    <PathMap>$(MSBuildProjectDirectory)=/LastShift/Fika</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Client\LastShift.csproj" Private="false" AdditionalProperties="SPTPath=$(SPTPath)" />
+    <Reference Include="$(SPTPath)\BepInEx\core\BepInEx*.dll;$(SPTPath)\BepInEx\core\0Harmony.dll;$(SPTPath)\BepInEx\core\Il2CppInterop.Runtime.dll;$(SPTPath)\BepInEx\core\Il2CppInterop.Common.dll;$(SPTPath)\BepInEx\core\SemanticVersioning.dll" Private="false" />
+    <Reference Include="$(SPTPath)\BepInEx\plugins\Fika\Fika.Core.dll;$(SPTPath)\BepInEx\plugins\sptushonka\SPTushonka.Common.dll;$(SPTPath)\BepInEx\plugins\sptushonka\SPTushonka.Reflection.dll" Private="false" />
+    <Reference Include="$(SPTPath)\BepInEx\interop\*.dll" Private="false" />
+  </ItemGroup>
+</Project>

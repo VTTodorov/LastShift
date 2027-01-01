@@ -55,7 +55,7 @@ internal static class Run
     public static bool IsOn => _phase is Phase.Level or Phase.Choosing or Phase.Breather or Phase.Fighting or Phase.Victory;
 
     /// <summary>From before the player is there until the raid is gone.</summary>
-    public static bool OwnsRaid => _phase != Phase.Off;
+    public static bool OwnsRaid => _phase != Phase.Off || Coop.Hosting;
 
     /// <summary>Empties the character's gear for this raid, but only if the server promised to throw the raid's result away.</summary>
     public static void Prepare(Profile profile, string location)
@@ -491,7 +491,11 @@ internal static class Run
         var pmc = Singleton<GameWorld>.Instance.MainPlayer.Side == EPlayerSide.Usec ? "pmcBEAR" : "pmcUSEC";
         var wave = WavePlan.Build(_wave, pmc, Career.Level, Perks.Has(Perk.Overtime), Perks.Has(Perk.Hunted));
         LastShiftPlugin.LogSource.LogInfo($"Wave {_wave}: {string.Join(", ", wave)}.");
-        Enemies.Send(wave);
+        if (Coop.Client == null)
+            Enemies.Send(wave);
+        else
+            Coop.Client.StartWave(_wave, Career.Level, Perks.Has(Perk.Overtime), Perks.Has(Perk.Hunted),
+                Perks.Has(Perk.Executioner), Perks.Has(Perk.Shockwave));
         Perks.Heal();
         Scoring.WaveStarts(Singleton<GameWorld>.Instance.MainPlayer);
     }
@@ -586,7 +590,6 @@ internal static class Run
     private static void Leave()
     {
         var me = Singleton<GameWorld>.Instance.MainPlayer;
-        var game = Singleton<AbstractGame>.Instance.TryCast<LocalGame>();
         string exit = null;
         foreach (var point in ExfiltrationController.Instance.EligiblePoints(me.Profile))
         {
@@ -604,7 +607,10 @@ internal static class Run
 
         Hud.ShowTitle(score?.Title ?? Strings.Get("SHIFT DONE"), Strings.Format("You survived {0} waves.\n{1}", _wave, score?.Text) + $"\n{Career.News}");
         LastShiftPlugin.LogSource.LogInfo($"Leaving after wave {_wave} through {exit}.");
-        game.Stop(me.ProfileId, ExitStatus.Survived, exit, 0);
+        if (Coop.Client != null)
+            Coop.Client.Leave(me.ProfileId, exit);
+        else
+            Singleton<AbstractGame>.Instance.TryCast<LocalGame>().Stop(me.ProfileId, ExitStatus.Survived, exit, 0);
     }
 
     /// <summary>Shown again in the menu, where there is time to read it.</summary>
@@ -619,7 +625,7 @@ internal static class Run
         return score;
     }
 
-    private static void End()
+    internal static void End()
     {
         if (_phase != Phase.Off)
         {

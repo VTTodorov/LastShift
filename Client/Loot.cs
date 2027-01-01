@@ -222,7 +222,8 @@ internal static class Loot
             for (var i = 0; i < list.Count; i++)
             {
                 var item = list[i]?.TryCast<LootItem>();
-                if (item == null || item.TryCast<Corpse>() != null || Drops.Exists(drop => drop.Item.Id == item.ItemId))
+                if (item == null || item.TryCast<Corpse>() != null || Drops.Exists(drop => drop.Item.Id == item.ItemId)
+                    || (Coop.Client != null && item.Item != null && Gear.IsWaiting(item.Item)))
                 {
                     continue;
                 }

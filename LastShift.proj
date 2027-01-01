@@ -4,12 +4,14 @@
     <Version>1.2.0</Version>
     <SPTPath Condition="'$(SPTPath)' == ''">C:\SPT</SPTPath>
     <ModFolder>VTTodorov-LastShift</ModFolder>
-    <Package>$(MSBuildProjectDirectory)\obj\package</Package>
-    <Zip>$(MSBuildProjectDirectory)\release\$(ModFolder)-$(Version).zip</Zip>
+    <Suffix Condition="'$(WithFika)' == 'true'">-Fika</Suffix>
+    <Package>$(MSBuildProjectDirectory)\obj\package$(Suffix)</Package>
+    <Zip>$(MSBuildProjectDirectory)\release\$(ModFolder)-$(Version)$(Suffix).zip</Zip>
   </PropertyGroup>
 
   <ItemGroup>
     <Part Include="Client\LastShift.csproj;Server\LastShiftServer.csproj" />
+    <Part Include="Fika\LastShift.Fika.csproj" Condition="'$(WithFika)' == 'true'" />
   </ItemGroup>
 
   <Target Name="Pack">
@@ -17,6 +19,7 @@
     <MSBuild Projects="@(Part)" Targets="Rebuild" Properties="Configuration=Release;SPTPath=$(SPTPath)" />
     <RemoveDir Directories="$(Package)" />
     <Copy SourceFiles="Client\bin\Release\LastShift.dll;LICENSE;README.md" DestinationFolder="$(Package)\BepInEx\plugins\$(ModFolder)" />
+    <Copy SourceFiles="Fika\bin\Release\LastShift.Fika.dll" Condition="'$(WithFika)' == 'true'" DestinationFolder="$(Package)\BepInEx\plugins\$(ModFolder)" />
     <Copy SourceFiles="Server\bin\Release\LastShiftServer.dll" DestinationFolder="$(Package)\SPT_Runtime\user\mods\$(ModFolder)" />
     <MakeDir Directories="release" />
     <ZipDirectory SourceDirectory="$(Package)" DestinationFile="$(Zip)" Overwrite="true" />

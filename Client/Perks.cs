@@ -200,7 +200,7 @@ internal static class Perks
     {
         foreach (var death in deaths)
         {
-            if (Has(Perk.Shockwave))
+            if (Coop.Client == null && Has(Perk.Shockwave))
             {
                 Shockwave(death.Place);
             }
@@ -274,10 +274,16 @@ internal static class Perks
         if (Has(Perk.GrowingMagazine))
         {
             _rounds += RoundsPerSecond * Time.deltaTime;
-            if (_rounds >= 1)
+            if (Gear.WaitingForPickup)
             {
-                _rounds--;
-                Gear.AddRounds(GunInHands(me)?.GetCurrentMagazine(), 1);
+                // Batch at most one second of rounds while the previous pickup is in flight.
+                _rounds = Math.Min(_rounds, RoundsPerSecond);
+            }
+            else if (_rounds >= 1)
+            {
+                int count = Coop.Client == null ? 1 : (int)_rounds;
+                _rounds -= count;
+                Gear.AddRounds(GunInHands(me)?.GetCurrentMagazine(), count);
             }
         }
 
@@ -331,13 +337,13 @@ internal static class Perks
         }
     }
 
-    private static void LookAtEnemies(Player me)
+    internal static void LookAtEnemies(Player me, bool executioner = false)
     {
         _nearest = float.MaxValue;
         foreach (var enemy in Enemies.Hostile())
         {
             _nearest = Math.Min(_nearest, Vector3.Distance(enemy.Position, me.Position));
-            if (!Has(Perk.Executioner))
+            if (Coop.Client != null || !(Coop.Hosting ? executioner : Has(Perk.Executioner)))
             {
                 continue;
             }
@@ -351,7 +357,7 @@ internal static class Perks
         }
     }
 
-    private static void Shockwave(Vector3 place)
+    internal static void Shockwave(Vector3 place)
     {
         foreach (var enemy in Enemies.Hostile())
         {
