@@ -1,7 +1,7 @@
 <Project DefaultTargets="Pack">
   <!-- dotnet msbuild LastShift.proj -p:SPTPath="C:\SPT" -->
   <PropertyGroup>
-    <Version>1.2.0</Version>
+    <Version>1.2.1</Version>
     <SPTPath Condition="'$(SPTPath)' == ''">C:\SPT</SPTPath>
     <ModFolder>VTTodorov-LastShift</ModFolder>
     <Package>$(MSBuildProjectDirectory)\obj\package</Package>

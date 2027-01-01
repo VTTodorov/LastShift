@@ -114,6 +114,10 @@ internal static class MapEntry
         entry.IconX = IconX;
         entry.IconY = IconY;
         entry.DisabledForScav = true;
+
+        // A new character has not opened Factory yet, but can play here. Factory itself stays closed.
+        entry.LockedByQuest = false;
+        entry.HiddenWhenLockedByQuest = false;
         LastShiftPlugin.Detail("Last Shift is on the map.");
         return entry;
     }

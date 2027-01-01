@@ -115,4 +115,10 @@ File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":
   Is("cannot be moved", Look(t=>(0,0),t=>false,45), "Move@30 Replace@40");
   var two=new StuckRules(); two.Next("a",0,0,0,0,false); two.Next("b",0,0,0,20,false); Is("everyone has their own time", (two.Next("a",0,0,0,31,false),two.Next("b",0,0,0,31,false)), (StuckStep.Move,StuckStep.Fine));
 }
+{
+  string Plain(params OwnedPerk[] owned) => System.Text.RegularExpressions.Regex.Replace(PerkText.List(owned), "<[^>]*>", "").Replace("\n", "|");
+  Is("no perks yet", Plain(), "YOUR PERKS||None yet. You can pick one after each wave.");
+  Is("a perk and how far it is", Plain(new OwnedPerk("Reaper","More.",false,"12% now")), "YOUR PERKS||Reaper  12% now|More.");
+  Is("the same one twice is one line", Plain(new OwnedPerk("Thick skin","Less.",false), new OwnedPerk("All in","Triple.",true), new OwnedPerk("Thick skin","Less.",false)), "YOUR PERKS||Thick skin  x2|Less.||All in|Triple.");
+}
 Console.WriteLine(bad==0?"ALL GOOD":bad+" FAILED");

@@ -80,6 +80,20 @@ internal static class Perks
         return Owned.Contains(perk);
     }
 
+    /// <summary>For the ones that grow or run out.</summary>
+    public static string State(Perk perk)
+    {
+        return perk switch
+        {
+            Perk.SecondLife => _secondLifeUsed ? "used" : "ready",
+            Perk.Guardian => _guardianReady ? "ready" : "used in this wave",
+            Perk.Hardened => $"{_hardened * 100:0}% now",
+            Perk.Reaper => $"{_reaped * 100:0}% now",
+            Perk.Snowball => $"{_wavesCleared * 8}% now",
+            _ => ""
+        };
+    }
+
     public static void Reset()
     {
         Owned.Clear();
