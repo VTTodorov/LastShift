@@ -89,8 +89,9 @@ internal static class Body
 
     public static void FaceFreeSpace()
     {
+        var solid = LayerMask.GetMask("HighPolyCollider", "LowPolyCollider", "Terrain");
         var eyes = Me.Position + Vector3.up * 1.4f;
-        float Free(int degrees) => Physics.Raycast(eyes, Quaternion.Euler(0, degrees, 0) * Vector3.forward, out var hit, 50) ? hit.distance : 50;
+        float Free(int degrees) => Physics.Raycast(eyes, Quaternion.Euler(0, degrees, 0) * Vector3.forward, out var hit, 50, solid, QueryTriggerInteraction.Ignore) ? hit.distance : 50;
         Me.Rotation = new Vector2(Enumerable.Range(0, 24).Select(step => step * 15).OrderByDescending(Free).First(), 0);
     }
 

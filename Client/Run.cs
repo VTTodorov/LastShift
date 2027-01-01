@@ -381,7 +381,7 @@ internal static class Run
         {
             // The weapon keys and the one for standing up still work.
             _nextHandsCheck = Time.time + SecondsBetweenHandsChecks;
-            me.MovementContext.IsInPronePose = true;
+            LieDown(me);
             if (!Hands.AreEmpty(me))
             {
                 Hands.Empty(me);
@@ -422,6 +422,13 @@ internal static class Run
         LastShiftPlugin.LogSource.LogInfo("Up again.");
     }
 
+    /// <summary>In a tight spot there is no room to lie, so they crouch there.</summary>
+    private static void LieDown(Player me)
+    {
+        me.MovementContext.SetPoseLevel(0, true);
+        me.MovementContext.IsInPronePose = true;
+    }
+
     private static void SetLying(Player me, bool lying)
     {
         var body = me.CharacterController?.TryCast<SimpleCharacterController>();
@@ -433,13 +440,14 @@ internal static class Run
         me.MovementContext.IsAxesIgnored = lying;
         if (lying)
         {
-            me.MovementContext.IsInPronePose = true;
+            LieDown(me);
             me.TrySaveLastItemInHands();
             Hands.Empty(me);
         }
         else
         {
             me.MovementContext.IsInPronePose = false;
+            me.MovementContext.SetPoseLevel(1, true);
             Hands.TakeLast(me);
         }
     }

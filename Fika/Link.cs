@@ -29,6 +29,7 @@ public sealed class Link : ITeamLink
     {
         new DownPatch().Enable();
         new LoadPatch().Enable();
+        new LoadPoolsPatch().Enable();
         FikaEventDispatcher.SubscribeEvent<FikaNetworkManagerCreatedEvent>(created => Listen(created.Manager));
         FikaEventDispatcher.SubscribeEvent<FikaGameCreatedEvent>(created => Prepare(created.Game));
         Team.Connect(new Link());
@@ -161,22 +162,47 @@ public class DownPatch : ModulePatch
 }
 
 /// <summary>
-/// The host lets an enemy in once everyone has loaded it, and Fika loads at the lowest priority. That is fine for a few enemies
-/// now and then, but a whole wave would take half a minute.
+/// The host lets an enemy in once everyone has loaded it, and everyone loads at a low priority. That is fine for a few enemies
+/// now and then, but the players would wait half a minute for a whole wave.
 /// </summary>
 public class LoadPatch : ModulePatch
 {
     protected override MethodBase GetTargetMethod()
     {
-        return AccessTools.Method(typeof(FikaGlobals), nameof(FikaGlobals.ToLoadPriorty));
+        return Loading(typeof(ObjectsFactory.PoolsCategory));
     }
 
-    [PatchPostfix]
-    public static void PatchPostfix(ref YieldDelegate __result)
+    [PatchPrefix]
+    public static void PatchPrefix(ref YieldDelegate yield)
+    {
+        Hurry(ref yield);
+    }
+
+    internal static MethodBase Loading(Type first)
+    {
+        return typeof(ObjectsFactory).GetMethods().Single(method => method.Name == nameof(ObjectsFactory.LoadBundlesAndCreatePools) && method.GetParameters()[0].ParameterType == first && method.GetParameters()[3].ParameterType == typeof(YieldDelegate));
+    }
+
+    internal static void Hurry(ref YieldDelegate yield)
     {
         if (Team.OwnsRaid)
         {
-            __result = JobYieldPriority.Immediate;
+            yield = JobYieldPriority.Immediate;
         }
+    }
+}
+
+/// <summary>The other way to ask for the same.</summary>
+public class LoadPoolsPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return LoadPatch.Loading(typeof(ObjectsFactory.Pools));
+    }
+
+    [PatchPrefix]
+    public static void PatchPrefix(ref YieldDelegate yield)
+    {
+        LoadPatch.Hurry(ref yield);
     }
 }

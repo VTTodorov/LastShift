@@ -29,6 +29,7 @@ internal static class Director
     private static float _nextLook;
     private static float _nextPush;
     private static float _waveStarted;
+    private static float _longest;
     private static string _step = "starting";
     private static string _where = "";
     private static Snapshot _other;
@@ -54,9 +55,11 @@ internal static class Director
         try
         {
             Look();
+            _longest = Mathf.Max(_longest, Time.unscaledDeltaTime);
             if (Mod.Phase != "Fighting")
             {
                 _waveStarted = Time.time;
+                _longest = Mod.Phase == "Breather" ? 0 : _longest;
             }
             else if (!Mod.IsLying)
             {
@@ -362,6 +365,7 @@ var slots = new[] { EFT.InventoryLogic.EquipmentSlot.FirstPrimaryWeapon, EFT.Inv
         var wave = Mod.Wave;
         yield return Until($"wave {wave} ends", () => Mod.Phase != "Fighting", 150);
         yield return Until($"wave {wave} ends for the other one", () => _other?.Phase != "Fighting", 20);
+        Report.Say($"Longest frame in wave {wave}: {_longest * 1000:0} ms.");
         Report.Check("nobody lies there after the wave", !Mod.IsLying);
         yield return Wait(1);
         Report.Check("all healed", Body.Health(Body.Me) >= Body.Me.HealthController.GetBodyPartHealth(EBodyPart.Common).Maximum - 1 || !Mod.Phase.StartsWith("Breather"), $"{Body.Health(Body.Me):0}");
@@ -424,7 +428,7 @@ var slots = new[] { EFT.InventoryLogic.EquipmentSlot.FirstPrimaryWeapon, EFT.Inv
         if (!Body.IsAiming)
         {
             var gun = Body.Gun;
-            Report.Say($"Gun {Body.Hands(Body.Me)}, doing {gun?.CurrentOperation?.GetIl2CppType().Name}, trigger {gun?.IsTriggerPressed}, inventory {gun?.IsInventoryOpen()}, {Body.Me.CurrentStateName}.");
+            Report.Say($"Gun {Body.Hands(Body.Me)}, doing {gun?.CurrentOperation?.GetIl2CppType().Name}, trigger {gun?.IsTriggerPressed}, inventory {gun?.IsInventoryOpen()}, at a wall {gun?.IsOverlap}, {Body.Me.CurrentStateName}.");
         }
 
         ToughPatch.IsOff = true;
@@ -433,6 +437,7 @@ var slots = new[] { EFT.InventoryLogic.EquipmentSlot.FirstPrimaryWeapon, EFT.Inv
         yield return Until("I go down", () => Mod.IsLying, 10);
         yield return Wait(2);
         Report.Check("the hands are empty while down", Body.Hands(Body.Me) == "", Body.Hands(Body.Me));
+        Report.Check("down means lying or crouching", Mod.Phase != "Fighting" || Body.Me.IsInPronePose || Body.Me.PoseLevel < 0.2f, $"pose {Body.Me.PoseLevel:0.0}");
         yield return Picture("down");
     }
 
