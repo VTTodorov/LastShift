@@ -26,6 +26,9 @@ internal static class Gear
     private const int MostSpareRounds = 120;
     private const float SecondsBeforeHands = 0.5f;
 
+    /// <summary>How long it waits for hands that are busy changing.</summary>
+    private const float MostSecondsForHands = 5;
+
     // The knife stays, so that the hands are never empty. The rest of what stays cannot help.
     private static readonly EquipmentSlot[] Taken =
     {
@@ -819,11 +822,18 @@ internal static class Gear
 
     private static void Tidy(Player me)
     {
-        if (_toHands != null && Time.time >= _toHandsAt)
+        // Asking while the hands are still changing, or for the gun that is in them already, leaves them empty.
+        var isChanging = me._processStatus != Player.EProcessStatus.None && Time.time < _toHandsAt + MostSecondsForHands;
+        if (_toHands != null && Time.time >= _toHandsAt && !isChanging)
         {
-            me.LastEquippedWeaponOrKnifeItem = _toHands;
+            LastShiftPlugin.Detail($"Into the hands: {_toHands.StringTemplateId}, now {me.HandsController?.Item?.StringTemplateId}, {me._processStatus}, {Time.time - _toHandsAt:0.00} s later.");
+            if (me.HandsController?.Item?.Id != _toHands.Id)
+            {
+                me.LastEquippedWeaponOrKnifeItem = _toHands;
+                me.TrySetLastEquippedWeapon();
+            }
+
             _toHands = null;
-            me.TrySetLastEquippedWeapon();
         }
         else if (Useless.Count > 0 && Time.time >= _nextTidy)
         {
