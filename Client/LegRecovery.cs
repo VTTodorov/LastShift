@@ -9,6 +9,23 @@ internal static class LegRecovery
 
     public static void AfterFullHeal(Player player, int frame)
     {
+        Reset();
+        if (!player.IsYourPlayer || player.ActiveHealthController?.IsAlive != true) return;
+
+        // RemoveNegativeEffects can leave a fracture in its residual phase. Only
+        // finish effects that are already present at the instant of a full heal.
+        var effects = player.ActiveHealthController.Effects;
+        for (int i = effects.Count - 1; i >= 0; i--)
+        {
+            var effect = effects[i];
+            if (effect != null && (effect.BodyPart is EBodyPart.LeftLeg or EBodyPart.RightLeg)
+                && effect.Residual && !effect.ForceRemoved
+                && effect.TryCast<EFT.HealthSystem.ActiveHealthController.Fracture>() != null)
+            {
+                effect.ForceRemove();
+            }
+        }
+
         // Effect removal and the last hit of a downed run can finish on later frames.
         _throughFrame = frame + 4;
         Tick(player, frame);

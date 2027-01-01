@@ -16,7 +16,12 @@ internal static class LegRecoveryChecks
         check("outside a heal", movement.Flags, legs | SprintDisabled | LeftArmDamaged);
 
         health.Broken = EBodyPart.RightLeg;
+        var oldFracture = new EFT.HealthSystem.ActiveHealthController.Fracture { BodyPart = EBodyPart.LeftLeg, Residual = true };
+        var freshFracture = new EFT.HealthSystem.ActiveHealthController.Fracture { BodyPart = EBodyPart.RightLeg };
+        var other = new Effect { BodyPart = EBodyPart.LeftLeg, Residual = true };
+        health.Effects.AddRange([oldFracture, freshFracture, other]);
         LegRecovery.AfterFullHeal(me, 2);
+        check("only residual leg fractures", (oldFracture.ForceRemoved, freshFracture.ForceRemoved, other.ForceRemoved), (true, false, false));
         check("only the restored leg", movement.Flags, RightLegDamaged | SprintDisabled | LeftArmDamaged);
         health.Broken = null;
         LegRecovery.Tick(me, 3);
@@ -77,6 +82,7 @@ namespace EFT
 
     internal class Health
     {
+        public readonly System.Collections.Generic.List<Effect> Effects = new();
         public bool IsAlive = true;
         public EBodyPart? Broken, Destroyed;
         public int RightHp = 65;
@@ -84,5 +90,21 @@ namespace EFT
         public bool IsBodyPartDestroyed(EBodyPart part) => part == Destroyed;
         public (int Current, int Maximum) GetBodyPartHealth(EBodyPart part) =>
             (part == EBodyPart.RightLeg ? RightHp : 65, 65);
+    }
+
+    internal class Effect
+    {
+        public EBodyPart BodyPart;
+        public bool Residual, ForceRemoved;
+        public T TryCast<T>() where T : class => this as T;
+        public void ForceRemove() => ForceRemoved = true;
+    }
+}
+
+namespace EFT.HealthSystem
+{
+    internal class ActiveHealthController
+    {
+        internal class Fracture : Effect { }
     }
 }
