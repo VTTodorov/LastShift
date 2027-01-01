@@ -11,10 +11,13 @@ guns=re.findall(r'new\((\d), "([^"]+)", "(\w+)", "(\w+)", "\w+", "\w+", \d+, (tr
 COLLIMATOR,COMPACT,ASSAULT,OPTIC,SPECIAL,IRON='55818ad54bdc2ddc698b4569','55818acf4bdc2dde698b456b','55818add4bdc2d5b648b456f','55818ae44bdc2dde698b456c','55818aeb4bdc2ddc698b456a','55818ac54bdc2d5b648b456e'
 MOUNT='55818b224bdc2dde698b456f'
 SHORT,MEDIUM={COLLIMATOR,COMPACT},{ASSAULT,OPTIC}
-# Rear sights that would stand in front of a red dot, some of them even when they are folded.
+# Iron sights that would stand in front of a red dot, some of them even when they are folded.
 TALL={'5ae30bad5acfc400185c2dc4','55d5f46a4bdc2d1b198b4567','5bc09a18d4351e003562b68e','5c18b9192e2216398b5a8104','5c1780312e221602b66cc189',
       '5fc0fa957283c4046c58147e','5bb20e49d4351e3bac1212de','5beec9450db83400970084fd','649ec2da59cbb3c813042dca','5dfa3d7ac41b2312ea33362a',
-      '5894a81786f77427140b8347','5ba26b17d4351e00367f9bdd','6231670f0b8aa5472d060095'}
+      '5894a81786f77427140b8347','5ba26b17d4351e00367f9bdd','6231670f0b8aa5472d060095','623166e08c43374ca1567195'}
+# Builds with a laser box on top that would fill a whole red dot.
+LASERS={'544909bb4bdc2d6f028b4577','5c06595c0db834001a66af6c'}
+CROWDED={'5a8ae73886f7747b2e6e1416','671b88b14e3838e4370ff5b8','671b88c4d14a58a85b09d845','6287549856af630b0f672cc4','628753bba4a8431af4739d3b'}
 name=lambda i: loc.get(i+' ShortName') or items[i]['_name']
 parent=lambda i: items[i]['_parent']
 conflicts=lambda i: set(items[i]['_props'].get('ConflictingItems') or [])
@@ -83,6 +86,7 @@ def place(parts,sight):
 def nice(z): return ' / '.join(f'{v:g}x' for v in (z if len(z)<3 else [z[0],z[-1]]))
 rows=[];count={}
 assert all(i in items and parent(i)==IRON for i in TALL)
+assert CROWDED<={pre for _,_,_,pre,_ in guns}
 for step,gname,tpl,pre,pistol in guns:
     parts=build(pre); own=[p for p in parts if parent(p.tpl) in SHORT|MEDIUM|{SPECIAL}]
     left,gone=stripped(parts); options=[]
@@ -95,7 +99,8 @@ for step,gname,tpl,pre,pistol in guns:
             if sum(o[1]==short for o in options)>=most: break
             if name(s) in [name(o[2]) for o in options]: continue
             c=place(left,s)
-            if c: options.append(('New',short,s,c[0],c[1],';'.join(gone)))
+            box=[p.path for p in left if short and pre in CROWDED and p.tpl in LASERS]
+            if c: options.append(('New',short,s,c[0],c[1],';'.join(gone+box)))
     add(RED,True,2)
     if pistol=='false': add(SCOPE,False,2)
     options.sort(key=lambda o:not o[1])
