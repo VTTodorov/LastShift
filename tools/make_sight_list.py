@@ -11,8 +11,10 @@ guns=re.findall(r'new\((\d), "([^"]+)", "(\w+)", "(\w+)", "\w+", "\w+", \d+, (tr
 COLLIMATOR,COMPACT,ASSAULT,OPTIC,SPECIAL,IRON='55818ad54bdc2ddc698b4569','55818acf4bdc2dde698b456b','55818add4bdc2d5b648b456f','55818ae44bdc2dde698b456c','55818aeb4bdc2ddc698b456a','55818ac54bdc2d5b648b456e'
 MOUNT='55818b224bdc2dde698b456f'
 SHORT,MEDIUM={COLLIMATOR,COMPACT},{ASSAULT,OPTIC}
-# Iron sights that do not fold, and would stand in front of a red dot.
-TALL={'5ae30bad5acfc400185c2dc4','55d5f46a4bdc2d1b198b4567'}
+# Rear sights that would stand in front of a red dot, some of them even when they are folded.
+TALL={'5ae30bad5acfc400185c2dc4','55d5f46a4bdc2d1b198b4567','5bc09a18d4351e003562b68e','5c18b9192e2216398b5a8104','5c1780312e221602b66cc189',
+      '5fc0fa957283c4046c58147e','5bb20e49d4351e3bac1212de','5beec9450db83400970084fd','649ec2da59cbb3c813042dca','5dfa3d7ac41b2312ea33362a',
+      '5894a81786f77427140b8347','5ba26b17d4351e00367f9bdd','6231670f0b8aa5472d060095'}
 name=lambda i: loc.get(i+' ShortName') or items[i]['_name']
 parent=lambda i: items[i]['_parent']
 conflicts=lambda i: set(items[i]['_props'].get('ConflictingItems') or [])
@@ -80,13 +82,14 @@ def place(parts,sight):
     return next((c for c in chains(parts,sight) if peaceful(parts,c[1]) and not('handguard' in c[0] or 'barrel' in c[0] or 'foregrip' in c[0] or 'gas' in c[0])),None)
 def nice(z): return ' / '.join(f'{v:g}x' for v in (z if len(z)<3 else [z[0],z[-1]]))
 rows=[];count={}
+assert all(i in items and parent(i)==IRON for i in TALL)
 for step,gname,tpl,pre,pistol in guns:
     parts=build(pre); own=[p for p in parts if parent(p.tpl) in SHORT|MEDIUM|{SPECIAL}]
     left,gone=stripped(parts); options=[]
     special=[p for p in own if parent(p.tpl)==SPECIAL]; optic=[p for p in own if parent(p.tpl) in MEDIUM]
     keep=(special or optic or own or [None])[0]
     if keep: options.append(('Own',parent(keep.tpl) in SHORT,keep.tpl,'',[],''))
-    tall=[p.path for p in left if p.tpl in TALL]; gone=gone+tall; left=[p for p in left if p.path not in tall]
+    tall=[p.path for p in left if p.tpl in TALL]; gone=gone+tall; left=[p for p in left if not any(p.path==t or p.path.startswith(t+'/') for t in tall)]
     def add(found,short,most):
         for s in found:
             if sum(o[1]==short for o in options)>=most: break
