@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NuGetAudit>false</NuGetAudit>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <SPTPath Condition="'$(SPTPath)' == ''">C:\SPT</SPTPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;../Fika/Packets.cs;../Fika/WaveState.cs;../Client/Levels.cs;../Client/Strings.cs" />
+    <Reference Include="$(SPTPath)\BepInEx\plugins\Fika\Fika.Core.dll" />
+    <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Runtime.dll;$(SPTPath)\BepInEx\interop\Assembly-CSharp.dll;$(SPTPath)\BepInEx\interop\PlayerEnums.dll" Private="false" />
+  </ItemGroup>
+</Project>
