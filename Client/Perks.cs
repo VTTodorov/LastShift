@@ -123,7 +123,8 @@ internal static class Perks
 
     public static void Heal()
     {
-        var health = Singleton<GameWorld>.Instance.MainPlayer.ActiveHealthController;
+        var me = Singleton<GameWorld>.Instance.MainPlayer;
+        var health = me.ActiveHealthController;
         foreach (var part in Parts)
         {
             if (health.IsBodyPartDestroyed(part))
@@ -134,6 +135,12 @@ internal static class Perks
 
         StopEffects(health);
         health.RestoreFullHealth();
+
+        // Nobody tells the legs that they are fine again, and the player would limp on.
+        foreach (var part in Parts)
+        {
+            me.UpdateConditionsAfterBodyPartStateChanged(part);
+        }
     }
 
     /// <summary>Nothing hurts between two runs.</summary>
