@@ -54,6 +54,15 @@ internal static class Hud
         FitBack(_scoreBack, _score);
     }
 
+    public static void HideScore()
+    {
+        if (_root != null)
+        {
+            _score.enabled = false;
+            _scoreBack.enabled = false;
+        }
+    }
+
     /// <summary>Nothing to say hides it.</summary>
     public static void ShowWarning(string text)
     {

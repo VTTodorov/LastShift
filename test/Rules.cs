@@ -150,5 +150,9 @@ File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":
   Is("whoever left is not asked",team.AllDown(new[]{"b"},1,11),true); team.Clear(); Is("cleared",team.IsDown("b"),false);
 
   var far=new Progress{Open=1}; Is("a teammate's level opens only the next one",(far.Won(6),far.Open),(true,2)); var own=new Progress{Open=2}; Is("own level opens the next",(own.Won(2),own.Open),(true,3)); Is("an old level opens nothing",(own.Won(1),own.Open),(false,3));
+  string Plain(params OwnedPerk[] owned) => System.Text.RegularExpressions.Regex.Replace(PerkText.List(owned), "<[^>]*>", "").Replace("\n", "|");
+  Is("no perks yet", Plain(), "YOUR PERKS||None yet. You can pick one after each wave.");
+  Is("a perk and how far it is", Plain(new OwnedPerk("Reaper","More.",false,"12% now")), "YOUR PERKS||Reaper  12% now|More.");
+  Is("the same one twice is one line", Plain(new OwnedPerk("Thick skin","Less.",false), new OwnedPerk("All in","Triple.",true), new OwnedPerk("Thick skin","Less.",false)), "YOUR PERKS||Thick skin  x2|Less.||All in|Triple.");
 }
 Console.WriteLine(bad==0?"ALL GOOD":bad+" FAILED");

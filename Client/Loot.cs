@@ -33,6 +33,7 @@ internal static class Loot
 
     private static readonly List<Drop> Drops = new();
     private static readonly HashSet<string> Thrown = new();
+    private static readonly List<GameObject> GunsOfDead = new();
     private static float _nextCleanup;
     private static bool _reported;
 
@@ -41,6 +42,7 @@ internal static class Loot
         // The things themselves go with the raid.
         Drops.Clear();
         Thrown.Clear();
+        GunsOfDead.Clear();
         _nextCleanup = 0;
         _reported = false;
     }
@@ -196,6 +198,16 @@ internal static class Loot
         }
     }
 
+    /// <summary>A dead hand lets go of its gun, and from then on it is not a part of the body any more. It is no loot either, so nothing else finds it.</summary>
+    public static void LetGo(Rigidbody gun)
+    {
+        if (Run.IsOn && gun != null)
+        {
+            var whole = gun.GetComponentInParent<WeaponPrefab>();
+            GunsOfDead.Add(whole != null ? whole.gameObject : gun.gameObject);
+        }
+    }
+
     /// <summary>Every body costs the game time, and nobody needs them. They are only switched off, because the game still looks at some of its dead later.</summary>
     public static void ClearBodies()
     {
@@ -214,7 +226,18 @@ internal static class Loot
                 }
             }
 
-            LastShiftPlugin.Detail($"Cleared {cleared} bodies.");
+            var guns = 0;
+            foreach (var gun in GunsOfDead)
+            {
+                if (gun != null && gun.activeSelf)
+                {
+                    gun.SetActive(false);
+                    guns++;
+                }
+            }
+
+            GunsOfDead.Clear();
+            LastShiftPlugin.Detail($"Cleared {cleared} bodies and {guns} of their guns.");
         }
         catch (Exception exception)
         {

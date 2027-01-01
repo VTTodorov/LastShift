@@ -7,7 +7,8 @@ namespace LastShift;
 
 /// <param name="Taken">What it does besides giving its items.</param>
 /// <param name="Once">Whether it is not offered again once it was picked.</param>
-internal sealed record Card(string Kind, string Tint, string Name, string Text, List<Grant> Items, Action Taken = null, bool Once = false);
+/// <param name="Perk">The one it gives, if it is more than a number.</param>
+internal sealed record Card(string Kind, string Tint, string Name, string Text, List<Grant> Items, Action Taken = null, bool Once = false, Perk? Perk = null);
 
 /// <summary>The deck. Every offer has something to stay alive with, a gun, and something that changes how the run plays.</summary>
 internal static class Cards
@@ -41,11 +42,14 @@ internal static class Cards
     // The first ones in the list of curses.
     private const int MildCurses = 5;
     private static readonly HashSet<string> Used = new();
-    private static readonly List<string> Taken = new();
+    private static readonly List<Card> Taken = new();
     private static readonly Random Random = new();
 
     /// <summary>The perks of this run, for the screen.</summary>
-    public static string Collection => string.Join("\n", Taken);
+    public static string Collection => string.Join("\n", Taken.Select(card => card.Name));
+
+    /// <summary>The same with what they do, for the inventory.</summary>
+    public static string Details => PerkText.List(Taken.ConvertAll(card => new OwnedPerk(card.Name, card.Text, card.Kind == "CURSE", card.Perk == null ? "" : Perks.State(card.Perk.Value))));
 
     /// <summary>The gun picked last.</summary>
     public static Gun Gun { get; private set; }
@@ -64,9 +68,9 @@ internal static class Cards
             Used.Add(card.Name);
         }
 
-        if (card.Items.Count == 0 && card.Kind != "SUPPLIES")
+        if (card.Items.Count == 0 && card.Kind is not ("SUPPLIES" or "MYSTERY"))
         {
-            Taken.Add(card.Name);
+            Taken.Add(card);
         }
     }
 
@@ -287,7 +291,7 @@ internal static class Cards
 
     private static Card Lasting(string name, string text, Perk perk)
     {
-        return new("PERK", Orange, name, text, new(), () => Perks.Add(perk), true);
+        return new("PERK", Orange, name, text, new(), () => Perks.Add(perk), true, perk);
     }
 
     private static Card Once(string name, string text, Action taken)

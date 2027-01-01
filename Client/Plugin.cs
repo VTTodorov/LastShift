@@ -60,6 +60,7 @@ public class LastShiftPlugin : BasePlugin
         new ShotFiredPatch().Enable();
         new RecoilPatch().Enable();
         new LootMenuPatch().Enable();
+        new DeadGunPatch().Enable();
         new DeathPatch().Enable();
         new LoadMagazinePatch().Enable();
         new LoadWaitPatch().Enable();
@@ -115,6 +116,12 @@ public class FramePatch : ModulePatch
         {
             Menu.Tick();
             Run.Tick();
+            PerkPanel.Tick(Run.IsOn);
+            if (PerkPanel.IsOpen)
+            {
+                // It would be in the way there.
+                Hud.HideScore();
+            }
         }
         catch (Exception exception)
         {
@@ -433,6 +440,20 @@ public class UnloadWaitPatch : ModulePatch
         {
             __instance._cooldown = 0;
         }
+    }
+}
+
+public class DeadGunPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return AccessTools.Method(typeof(EFT.Interactive.CorpseRagdoll), nameof(EFT.Interactive.CorpseRagdoll.AttachWeapon));
+    }
+
+    [PatchPostfix]
+    public static void PatchPostfix(Rigidbody weaponRigidbody)
+    {
+        Loot.LetGo(weaponRigidbody);
     }
 }
 
