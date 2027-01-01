@@ -124,12 +124,13 @@ Gun cards show the offered weapon when its icon is available. You can pick a car
 - You don't get hungry or thirsty.
 - The two outside areas, the south yard and the loading area at Gate_o, are closed.
 - The end screen says who or what killed you.
+- An enemy that gets stuck for 30 seconds is moved to another spot near you.
 - If you see no enemy for a minute, all of them are marked through the walls until you see one.
 - With anti-camping on, camping hurts. After 25 seconds around the same spot you get a warning, and 10 seconds later you start losing health, more and more until you get 7 meters away. A floor up or down counts too.
 - A raid lasts up to 4 hours, so there is time for many runs.
 - Closing the game in the middle of a run pays nothing.
 - Normal Factory raids stay as they are.
-- Made for single player. The optional Fika build supports a solo PMC on Headless experimentally.
+- The standard package is for single player. Fika requires the experimental build for one PMC on Headless.
 - Mods that change enemy spawns on Factory may get in the way.
 
 ## Reporting a problem

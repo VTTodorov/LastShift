@@ -6,6 +6,7 @@
 
   <ItemGroup>
     <Compile Include="..\Client\LegRecovery.cs" />
+    <Compile Include="..\Client\StuckRules.cs" />
     <Compile Include="..\Client\Score.cs;..\Client\PerkRules.cs;..\Client\GunList.cs;..\Client\AmmoText.cs;..\Client\HealOrder.cs;..\Client\RollCall.cs;..\Client\CampingRules.cs;..\Client\ClosedAreas.cs;..\Client\KillerText.cs;..\Client\Levels.cs;..\Client\Progress.cs;..\Client\HandOver.cs;..\Client\Strings.cs;..\Server\PaymentText.cs" />
   </ItemGroup>
 </Project>
