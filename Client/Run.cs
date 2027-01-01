@@ -103,6 +103,7 @@ internal static class Run
             return;
         }
 
+        LegRecovery.Tick(me, Time.frameCount);
         if (_phase == Phase.Down)
         {
             TickDown(me);

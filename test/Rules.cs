@@ -120,4 +120,6 @@ File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":
   Is("reload that never ends: only after the longest wait", Play(t=>true,20), "Drop@15 Remove@17.25 Force@19.5");
   Is("force is repeated", Play(t=>false,7), "Drop@0 Remove@2.25 Force@4.5 Force@6.75");
 }
+LegRecoveryChecks.Run(Is);
 Console.WriteLine(bad==0?"ALL GOOD":bad+" FAILED");
+Environment.ExitCode = bad == 0 ? 0 : 1;
