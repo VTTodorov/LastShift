@@ -104,7 +104,7 @@ internal static class Scoring
         }
 
         Lines.RemoveAll(line => Time.time >= line.Until);
-        var record = _best > 0 && _score.Points > _best ? "<color=#E0A040>NEW BEST</color>" : _best > 0 ? $"Best {_best:N0}" : "";
+        var record = _best > 0 && _score.Points > _best ? Strings.Get("<color=#E0A040>NEW BEST</color>") : _best > 0 ? Strings.Format("Best {0:N0}", _best) : "";
         Hud.ShowScore($"<size=30><b>{_score.Points:N0}</b></size>\n<size=16>{record}</size>\n{string.Join("\n", Lines.Select(line => line.Text))}");
     }
 
@@ -137,9 +137,12 @@ internal static class Scoring
 
         LastShiftPlugin.LogSource.LogInfo($"Score: {result}, place {place}.");
         var pay = Report(result);
-        var rank = place == 1 ? "  -  NEW BEST" : place > 1 ? $"  -  number {place} of your best" : "";
-        return ($"SCORE {result.Points:N0}{rank}",
-            $"{(result.Level > 0 ? $"Level {result.Level}, " : "")}{result.Waves} waves, {result.Kills} kills, {result.Headshots} headshots, {result.Bosses} bosses, {result.Seconds / 60}:{result.Seconds % 60:00} of fighting{(survived ? ", +25% for leaving alive" : "")}\n{pay}");
+        var rank = place == 1 ? Strings.Get("  -  NEW BEST") : place > 1 ? Strings.Format("  -  number {0} of your best", place) : "";
+        return (Strings.Format("SCORE {0:N0}{1}", result.Points, rank),
+            (result.Level > 0 ? Strings.Format("Level {0}, ", result.Level) : "") +
+            Strings.Format("{0} waves, {1} kills, {2} headshots, {3} bosses, {4}:{5:00} of fighting{6}\n{7}",
+                result.Waves, result.Kills, result.Headshots, result.Bosses, result.Seconds / 60, result.Seconds % 60,
+                survived ? Strings.Get(", +25% for leaving alive") : "", pay));
     }
 
     /// <summary>The server pays by mail, right away, so that a restart pays for the run before it.</summary>
@@ -148,12 +151,12 @@ internal static class Scoring
         try
         {
             var answer = RequestHandler.PostJson("/lastshift/score",
-                $"{{\"Points\":{result.Points},\"Waves\":{result.Waves},\"Kills\":{result.Kills},\"Survived\":{(result.Survived ? "true" : "false")}}}");
+                $"{{\"Points\":{result.Points},\"Waves\":{result.Waves},\"Kills\":{result.Kills},\"Language\":\"{(Strings.Russian ? "ru" : "en")}\",\"Survived\":{(result.Survived ? "true" : "false")}}}");
             var paid = answer.Trim('"').Split(' ');
             if (paid.Length == 2 && paid[0] == "paid" && int.TryParse(paid[1], out var roubles))
             {
                 LastShiftPlugin.LogSource.LogInfo($"Paid {roubles} roubles.");
-                return $"<color=#7CC47C>{roubles:N0} roubles from the Shift Foreman, in your messages</color>";
+                return Strings.Format("<color=#7CC47C>{0:N0} roubles from the Shift Foreman, in your messages</color>", roubles);
             }
 
             throw new InvalidOperationException($"The server answered \"{answer}\".");
@@ -161,7 +164,7 @@ internal static class Scoring
         catch (Exception exception)
         {
             LastShiftPlugin.LogSource.LogError($"The run was not paid. {exception.Message}");
-            return "The pay could not be sent";
+            return Strings.Get("The pay could not be sent");
         }
     }
 

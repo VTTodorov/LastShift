@@ -35,6 +35,17 @@ You need both parts:
 
 To remove the mod, delete both folders. Your best scores and your progress are in `BepInEx/config`, in `LastShift.scores.json` and `LastShift.progress.json`.
 
+## Optional solo play on Fika Headless
+
+The regular package works without Fika. The experimental `-Fika.zip` build targets Fika.Core 3.0.0 and Fika.Headless 2.0.0 on SPT 5.0.1. Use a trusted, private session with **one PMC**. Groups, spectators, reconnects and map transitions are unsupported.
+
+1. Stop the server, Headless and the game. Install the matching `LastShiftServer.dll` on SPT. Copy the same `BepInEx` folder from the Fika package to both the game and Headless.
+2. Check that both clients have `LastShift.dll` and `LastShift.Fika.dll` together under `BepInEx/plugins/VTTodorov-LastShift`. The player only needs Fika.Core. Fika.Headless belongs on the host.
+3. Start SPT and Headless, then join as the sole player. Select **Last Shift** next to Factory and request a Headless raid with bots enabled. Use a test profile for the first run.
+4. The player chooses cards and keeps score. The host spawns the wave and reports deaths. If the cards or enemies fail to appear, check both client logs for `Last Shift bridge ready`, then `Last Shift player active` on the player and `Last Shift wave 1 on Headless` on the host.
+
+The Fika integration defaults to on when installed. To disable it, set `Enabled = false` under `[Last Shift]` in `BepInEx/config/com.vttodorov.lastshift.fika.cfg` on both machines and restart both clients. You can also remove just `LastShift.Fika.dll` from both installations.
+
 ## How to play
 
 1. Choose your PMC, then **Last Shift** on the map select screen, and start the raid.
@@ -92,23 +103,34 @@ You get points for kills, headshots, long shots, kills in a row, cleared waves a
 
 The money comes in a message from the Shift Foreman, apart from your quest rewards. You have 30 days to collect it.
 
+## Settings
+
+Open **F12 → VTTodorov-LastShift**, or edit `BepInEx/config/com.vttodorov.lastshift.cfg`.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| Interface → Language | English | Choose English or Русский for the mod's interface and future payment messages. |
+| Gameplay → Anti-camping | On | Apply the usual warning and damage for staying in one place. Turning it off clears the current penalty. |
+| Gameplay → Clear bot bodies and weapons | On | Hide dead enemies and their leftover weapons at the start of the next wave. Ammo and heal drops keep their usual rules. |
+
+Gun cards show the offered weapon when its icon is available. You can pick a card while the icon loads.
+
 ## Good to know
 
 - Enemies can't be looted during a run, and there is no loot on the map. Some enemies drop ammo or heals instead.
 - A new gun replaces the one you have.
 - Magazines fill and empty instantly during a run.
-- Every wave starts with full health: destroyed limbs, bleeds and fractures are healed too.
+- Every wave starts at full health. Healing also clears a leftover limp on each fully recovered leg, including after a restart or Second Life.
 - You don't get hungry or thirsty.
 - The two outside areas, the south yard and the loading area at Gate_o, are closed.
-- Bodies disappear when the next wave starts, which keeps long runs smooth.
 - The end screen says who or what killed you.
 - An enemy that gets stuck for 30 seconds is moved to another spot near you.
 - If you see no enemy for a minute, all of them are marked through the walls until you see one.
-- Camping hurts. After 25 seconds around the same spot you get a warning, and 10 seconds later you start losing health, more and more until you get 7 meters away. A floor up or down counts too.
+- With anti-camping on, camping hurts. After 25 seconds around the same spot you get a warning, and 10 seconds later you start losing health, more and more until you get 7 meters away. A floor up or down counts too.
 - A raid lasts up to 4 hours, so there is time for many runs.
 - Closing the game in the middle of a run pays nothing.
 - Normal Factory raids stay as they are.
-- Made for single player. It does not work with Fika.
+- The standard package is for single player. Fika requires the experimental build for one PMC on Headless.
 - Mods that change enemy spawns on Factory may get in the way.
 
 ## Reporting a problem
@@ -127,6 +149,14 @@ This writes the zip to `release/`. To test the rules for score and perks:
 
 ```
 dotnet run --project test/Rules.csproj -- .
+```
+
+For the optional Fika package, use an installation with Fika.Core. The extra checks use PowerShell 7 and the installed assemblies from both machines. Substitute the actual installation paths.
+
+```powershell
+dotnet msbuild LastShift.proj -p:SPTPath="C:\SPT" -p:WithFika=true
+dotnet run --project test-fika/Checks.csproj -p:SPTPath="C:\SPT" -- "C:\SPT"
+pwsh -File test-fika/bindings.ps1 -Game "C:\SPT" -Headless "C:\Headless"
 ```
 
 ## Support

@@ -38,12 +38,12 @@ public static class Levels
 
     public static string Name(int level)
     {
-        return level == 0 ? "Normal shift" : $"Level {level}";
+        return level == 0 ? Strings.Get("Normal shift") : Strings.Format("Level {0}", level);
     }
 
     public static string Text(Rule rule)
     {
-        return rule switch
+        return Strings.Get(rule switch
         {
             Rule.WeakHeals => "Your heals are two waves behind",
             Rule.OneMore => "One more enemy in every wave",
@@ -53,15 +53,15 @@ public static class Levels
             Rule.TwoCards => "Two cards to pick from, not three",
             Rule.Cursed => "You start with a random curse",
             _ => "One more boss in every boss wave"
-        };
+        });
     }
 
     /// <summary>All the rules of a level, for its card.</summary>
     public static string Describe(int level)
     {
         return level == 0
-            ? "No extra rules."
-            : $"{string.Join("\n", Enumerable.Range(1, level).Select(rule => Text((Rule)rule)))}\n<color=#7CC47C>+{level * 10}% points</color>";
+            ? Strings.Get("No extra rules.")
+            : $"{string.Join("\n", Enumerable.Range(1, level).Select(rule => Text((Rule)rule)))}\n<color=#7CC47C>{Strings.Format("+{0}% points", level * 10)}</color>";
     }
 }
 

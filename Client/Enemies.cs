@@ -48,7 +48,8 @@ internal static class Enemies
     /// <summary>Who of the wave died since the last look.</summary>
     public static List<Death> NewDeaths { get; } = new();
 
-    public static int Left => Alive.Count + Wave.Missing().Count;
+    public static int Left => Coop.Client?.Left ?? (Alive.Count + Wave.Missing().Count);
+    internal static void StartRemoteWave() => _started = Time.time;
 
     public static void Send(IReadOnlyList<(string Role, int Count)> wave)
     {
@@ -68,8 +69,8 @@ internal static class Enemies
         {
             for (var i = 0; i < count; i++)
             {
-                Send(role);
                 Wave.Want(role);
+                TrySend(role);
             }
         }
     }
@@ -77,6 +78,12 @@ internal static class Enemies
     /// <summary>Nobody is left for the next run.</summary>
     public static void Purge()
     {
+        if (Coop.Client != null)
+        {
+            Coop.Client.Purge();
+            return;
+        }
+
         foreach (var player in Hostile())
         {
             player.ActiveHealthController?.Kill(EDamageType.Bullet);
@@ -87,10 +94,13 @@ internal static class Enemies
     public static bool Tick()
     {
         NewDeaths.Clear();
+        if (Coop.Client != null)
+            return Coop.Client.ReadWave();
         var now = new Dictionary<string, Player>();
         foreach (var player in Hostile())
         {
             now[player.ProfileId] = player;
+            if (!Coop.Hosting) WaveCleanup.Remember(player.ProfileId);
             Wave.See(player.ProfileId, RoleOf(player));
         }
 
@@ -113,14 +123,20 @@ internal static class Enemies
         if (missing.Count > 0 && Time.time > _arriveBy)
         {
             LastShiftPlugin.LogSource.LogWarning($"{missing.Count} of {Wave.Expected} enemies never arrived.");
-            Wave.StopWaiting();
+            if (Coop.Hosting && Wave.Seen == 0)
+            {
+                // No free wins when a host's bot system was slow to start.
+                _arriveBy = Time.time + SecondsToArrive;
+                _nextReplacement = Time.time;
+            }
+            else Wave.StopWaiting();
         }
         else if (missing.Count > 0 && Time.time >= _nextReplacement)
         {
             // The game sometimes makes two of them with the same id, and then the second one does not appear.
             _nextReplacement = Time.time + SecondsUntilReplaced;
             LastShiftPlugin.LogSource.LogInfo($"Replacing {string.Join(", ", missing)}, who did not arrive.");
-            missing.ForEach(Send);
+            missing.ForEach(TrySend);
         }
 
         if (Time.time >= _nextOrder)
@@ -137,7 +153,7 @@ internal static class Enemies
         try
         {
             // The body is still there, and remembers what hit it last.
-            var me = Singleton<GameWorld>.Instance.MainPlayer;
+            var me = Coop.Hosting ? Coop.Target : Singleton<GameWorld>.Instance.MainPlayer;
             var credited = Credited.Remove(player.ProfileId);
             return new(player.Profile.Info.Settings.Role, credited || player.LastAggressor?.ProfileId == me.ProfileId, !credited && player.LastBodyPart == EBodyPart.Head, Vector3.Distance(player.Position, me.Position), player.Position);
         }
@@ -158,13 +174,24 @@ internal static class Enemies
         var found = new List<Player>();
         foreach (var player in Singleton<GameWorld>.Instance.AllAlivePlayersList)
         {
-            if (player != null && !player.IsYourPlayer && player.IsAI && player.HealthController?.IsAlive == true)
+            if (player != null && !player.IsYourPlayer && Coop.IsBot(player) && player.HealthController?.IsAlive == true)
             {
                 found.Add(player);
             }
         }
 
         return found;
+    }
+
+    private static void TrySend(string role)
+    {
+        try { Send(role); }
+        catch (Exception ex) when (Coop.Hosting)
+        {
+            // Keep the missing bot in the normal replacement queue. Do not
+            // replay the whole wave after a partially successful request.
+            LastShiftPlugin.LogSource.LogWarning($"Headless could not spawn {role}: {ex.Message}");
+        }
     }
 
     private static void Send(string role)
@@ -238,7 +265,7 @@ internal static class Enemies
     /// <summary>Bots would otherwise stay where they are until they see or hear something.</summary>
     private static void HuntPlayer(float age)
     {
-        var me = Singleton<GameWorld>.Instance.MainPlayer;
+        var me = Coop.Hosting ? Coop.Target : Singleton<GameWorld>.Instance.MainPlayer;
         var report = new List<string>();
         foreach (var player in Hostile())
         {
@@ -373,7 +400,7 @@ internal static class Enemies
         LastShiftPlugin.LogSource.LogInfo($"{role} was stuck at {player.Position} and could not be moved. Sending another one.");
         Stuck.Forget(player.ProfileId);
         player.ActiveHealthController?.Kill(EDamageType.Bullet);
-        Send(role);
+        TrySend(role);
         Wave.Want(role);
         _nextReplacement = Time.time + SecondsUntilReplaced;
         _arriveBy = Time.time + SecondsToArrive;

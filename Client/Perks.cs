@@ -82,6 +82,7 @@ internal static class Perks
 
     public static void Reset()
     {
+        LegRecovery.Reset();
         Owned.Clear();
         Damage = Penetration = Recoil = ShotFactor = _taken = 1;
         _hardened = _rounds = _reaped = _safeUntil = 0;
@@ -109,7 +110,8 @@ internal static class Perks
 
     public static void Heal()
     {
-        var health = Singleton<GameWorld>.Instance.MainPlayer.ActiveHealthController;
+        var me = Singleton<GameWorld>.Instance.MainPlayer;
+        var health = me.ActiveHealthController;
         foreach (var part in Parts)
         {
             if (health.IsBodyPartDestroyed(part))
@@ -120,6 +122,7 @@ internal static class Perks
 
         StopEffects(health);
         health.RestoreFullHealth();
+        LegRecovery.AfterFullHeal(me, Time.frameCount);
     }
 
     /// <summary>Nothing hurts between two runs.</summary>
@@ -197,7 +200,7 @@ internal static class Perks
     {
         foreach (var death in deaths)
         {
-            if (Has(Perk.Shockwave))
+            if (Coop.Client == null && Has(Perk.Shockwave))
             {
                 Shockwave(death.Place);
             }
@@ -271,10 +274,16 @@ internal static class Perks
         if (Has(Perk.GrowingMagazine))
         {
             _rounds += RoundsPerSecond * Time.deltaTime;
-            if (_rounds >= 1)
+            if (Gear.WaitingForPickup)
             {
-                _rounds--;
-                Gear.AddRounds(GunInHands(me)?.GetCurrentMagazine(), 1);
+                // Batch at most one second of rounds while the previous pickup is in flight.
+                _rounds = Math.Min(_rounds, RoundsPerSecond);
+            }
+            else if (_rounds >= 1)
+            {
+                int count = Coop.Client == null ? 1 : (int)_rounds;
+                _rounds -= count;
+                Gear.AddRounds(GunInHands(me)?.GetCurrentMagazine(), count);
             }
         }
 
@@ -320,7 +329,7 @@ internal static class Perks
             _guardianReady = false;
             StopEffects(me.ActiveHealthController);
             HealBy(me, health.Maximum / 2);
-            Scoring.Say("Guardian angel");
+            Scoring.Say(Strings.Get("Guardian angel"));
         }
         else if (Has(Perk.Regeneration) && Time.time - _lastHurt >= SecondsUntilRegeneration && health.Current < health.Maximum)
         {
@@ -328,13 +337,13 @@ internal static class Perks
         }
     }
 
-    private static void LookAtEnemies(Player me)
+    internal static void LookAtEnemies(Player me, bool executioner = false)
     {
         _nearest = float.MaxValue;
         foreach (var enemy in Enemies.Hostile())
         {
             _nearest = Math.Min(_nearest, Vector3.Distance(enemy.Position, me.Position));
-            if (!Has(Perk.Executioner))
+            if (Coop.Client != null || !(Coop.Hosting ? executioner : Has(Perk.Executioner)))
             {
                 continue;
             }
@@ -348,7 +357,7 @@ internal static class Perks
         }
     }
 
-    private static void Shockwave(Vector3 place)
+    internal static void Shockwave(Vector3 place)
     {
         foreach (var enemy in Enemies.Hostile())
         {

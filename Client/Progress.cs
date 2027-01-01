@@ -14,7 +14,7 @@ public sealed record Facts(int Waves = 0, int Headshots = 0, int Bosses = 0, int
 /// <param name="Reward">The name of the card or the gun that it unlocks.</param>
 public sealed record Goal(string Id, string Text, string Reward, bool IsGun, Func<Facts, bool> Met)
 {
-    public string RewardText => IsGun ? $"{Reward} as a first gun" : $"{Reward} card";
+    public string RewardText => Strings.Format(IsGun ? "{0} as a first gun" : "{0} card", Strings.Get(Reward));
 }
 
 /// <summary>They open more to choose from, and never make the player stronger from the start.</summary>
@@ -83,8 +83,8 @@ public sealed class Progress
     public string Describe(int most)
     {
         var open = Goals.All.Where(goal => !Done.Contains(goal.Id)).ToList();
-        var lines = open.Take(most).Select(goal => $"{goal.Text}{(goal.Id == "kills" ? $" ({Kills})" : "")}\n<color=#9A9A9A>{goal.RewardText}</color>");
-        return $"<b>GOALS  {Goals.All.Length - open.Count}/{Goals.All.Length}</b>\n{string.Join("\n", lines)}".TrimEnd();
+        var lines = open.Take(most).Select(goal => $"{Strings.Get(goal.Text)}{(goal.Id == "kills" ? $" ({Kills})" : "")}\n<color=#9A9A9A>{goal.RewardText}</color>");
+        return $"<b>{Strings.Get("GOALS")}  {Goals.All.Length - open.Count}/{Goals.All.Length}</b>\n{string.Join("\n", lines)}".TrimEnd();
     }
 
     /// <summary>A file that cannot be read is put aside, not overwritten.</summary>

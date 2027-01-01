@@ -9,7 +9,8 @@ public static class AmmoText
     public static string Describe(string name, int damage, int penetration, int pellets)
     {
         var armor = System.Math.Min(penetration / PenetrationPerClass, BestClass);
-        return $"<color=#E0C060>{name}</color>\n<b>{(pellets > 1 ? $"{pellets} x " : "")}{damage}</b> damage, <b>{penetration}</b> penetration\n"
-            + (armor > 0 ? $"Good up to armor class {armor}" : "Weak against armor");
+        return Strings.Format("<color=#E0C060>{0}</color>\n<b>{1}{2}</b> damage, <b>{3}</b> penetration\n",
+                name, pellets > 1 ? $"{pellets} x " : "", damage, penetration)
+            + (armor > 0 ? Strings.Format("Good up to armor class {0}", armor) : Strings.Get("Weak against armor"));
     }
 }

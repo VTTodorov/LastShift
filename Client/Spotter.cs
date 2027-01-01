@@ -46,14 +46,14 @@ internal static class Spotter
         LastShiftPlugin.Detail(on ? "Nobody seen for a while, marking the enemies." : "Seen someone, the marks are off.");
         if (on)
         {
-            Scoring.Say("Enemies marked");
+            Scoring.Say(Strings.Get("Enemies marked"));
         }
     }
 
     public static IEnumerable<(Vector3 Place, string Text)> Marks(Player me)
     {
         return _on
-            ? Enemies.Hostile().Select(enemy => (enemy.Position + Vector3.up * 1.2f, $"[ {Vector3.Distance(enemy.Position, me.Position):0} m ]"))
+            ? Enemies.Hostile().Select(enemy => (enemy.Position + Vector3.up * 1.2f, Strings.Format("[ {0:0} m ]", Vector3.Distance(enemy.Position, me.Position))))
             : Array.Empty<(Vector3, string)>();
     }
 

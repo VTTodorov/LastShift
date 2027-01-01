@@ -32,7 +32,9 @@ internal static class Heals
     private static int _ahead;
     private static int _extraTourniquets;
 
-    public static string Text { get; private set; } = "";
+    private static string _kit = "";
+    public static string Text => _extraTourniquets == 0 ? Strings.Get(_kit)
+        : Strings.Format("{0}, +{1} {2}", Strings.Get(_kit), _extraTourniquets, _extraTourniquets == 1 ? "tourniquet" : "tourniquets");
 
     private static int Step => Math.Clamp(_wave + _ahead - (Career.Has(Rule.WeakHeals) ? Levels.WavesBehind : 0), 0, Steps.Length - 1);
 
@@ -42,7 +44,7 @@ internal static class Heals
     {
         Ours.Clear();
         _wave = _ahead = _extraTourniquets = 0;
-        Text = "";
+        _kit = "";
     }
 
     public static void After(int wave)
@@ -77,10 +79,15 @@ internal static class Heals
     public static string PickUp(string id)
     {
         var used = Ours.Find(item => item.StringTemplateId == id && IsUsed(item) && IsCarried(item));
-        if (used != null)
+        if (used != null && Coop.Client == null)
         {
             Refill(used);
-            return $"{used.ShortName.Localized()} refilled";
+            return Strings.Format("{0} refilled", used.ShortName.Localized());
+        }
+        if (used != null)
+        {
+            Ours.Remove(used);
+            Gear.Discard(used);
         }
 
         var grant = Gear.Stored(id);
@@ -90,7 +97,7 @@ internal static class Heals
         }
 
         Gear.Give(new() { grant });
-        return $"Found {grant.Item.ShortName.Localized()}";
+        return Strings.Format("Found {0}", grant.Item.ShortName.Localized());
     }
 
     public static bool IsOurs(Item item)
@@ -121,8 +128,7 @@ internal static class Heals
 
     private static void Update()
     {
-        var name = Steps[Step].Name;
-        Text = _extraTourniquets == 0 ? name : $"{name}, +{_extraTourniquets} tourniquet{(_extraTourniquets == 1 ? "" : "s")}";
+        _kit = Steps[Step].Name;
         var missing = Target();
         var carried = Singleton<GameWorld>.Instance.MainPlayer.Equipment.GetAllItems().ToManagedList().Select(item => item.Id).ToHashSet();
         Ours.RemoveAll(item => !carried.Contains(item.Id) && !Gear.IsWaiting(item));
@@ -130,7 +136,12 @@ internal static class Heals
         var outdated = new List<Item>();
         foreach (var item in Ours)
         {
-            Refill(item);
+            if (Coop.Client != null && IsUsed(item))
+            {
+                outdated.Add(item);
+                continue;
+            }
+            if (Coop.Client == null) Refill(item);
             if (!missing.Remove(item.StringTemplateId))
             {
                 outdated.Add(item);

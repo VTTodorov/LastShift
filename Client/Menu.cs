@@ -44,7 +44,7 @@ internal static class Menu
         }
         else if (_wanted)
         {
-            Hud.ShowTitle("LAST SHIFT IS ON", $"Start a Factory raid as your PMC.  F7: turn off{_best}");
+            Hud.ShowTitle(Strings.Get("LAST SHIFT IS ON"), Strings.Format("Start a Factory raid as your PMC.  F7: turn off{0}", _best));
         }
         else if (_score != null)
         {
@@ -72,6 +72,8 @@ internal static class Menu
     public static void RaidStarts()
     {
         var run = MapEntry.TakeChoice() || _wanted;
+        // Fika already sent /on for this account before entering LocalRaidStarted.
+        if (Coop.Requested) return;
         RequestHandler.GetJson(run ? "/lastshift/on" : "/lastshift/off");
         LastShiftPlugin.Detail(run ? "Asked the server for a run." : "This raid is not a run.");
     }
@@ -96,13 +98,13 @@ internal static class Menu
             _wanted = next;
             _score = null;
             var best = next ? Scoring.Best() : null;
-            _best = best == null ? "" : $"\nBest score: {best.Points:N0} in {best.Waves} waves";
-            _notice = "Last Shift is off";
+            _best = best == null ? "" : Strings.Format("\nBest score: {0:N0} in {1} waves", best.Points, best.Waves);
+            _notice = Strings.Get("Last Shift is off");
             _noticeUntil = next ? 0 : Time.unscaledTime + 2;
         }
         catch (Exception exception)
         {
-            _notice = "Last Shift's server part is not running";
+            _notice = Strings.Get("Last Shift's server part is not running");
             _noticeUntil = Time.unscaledTime + NoticeSeconds;
             LastShiftPlugin.LogSource.LogError($"Could not switch the run on or off. {exception.Message}");
         }

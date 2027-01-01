@@ -80,12 +80,12 @@ internal static class Killer
         var name = player.Profile.Nickname;
         return role switch
         {
-            WildSpawnType.bossTagilla => "Tagilla",
-            WildSpawnType.bossKilla => "Killa",
+            WildSpawnType.bossTagilla => Strings.Get("Tagilla"),
+            WildSpawnType.bossKilla => Strings.Get("Killa"),
             WildSpawnType.pmcBEAR => $"{name} (BEAR)",
             WildSpawnType.pmcUSEC => $"{name} (USEC)",
-            WildSpawnType.pmcBot => $"{name} (Raider)",
-            _ => $"{name} (Scav)"
+            WildSpawnType.pmcBot => Strings.Format("{0} (Raider)", name),
+            _ => Strings.Format("{0} (Scav)", name)
         };
     }
 
@@ -98,13 +98,13 @@ internal static class Killer
     {
         return part switch
         {
-            EBodyPart.Head => "head",
-            EBodyPart.Chest => "chest",
-            EBodyPart.Stomach => "stomach",
-            EBodyPart.LeftArm => "left arm",
-            EBodyPart.RightArm => "right arm",
-            EBodyPart.LeftLeg => "left leg",
-            EBodyPart.RightLeg => "right leg",
+            EBodyPart.Head => Strings.Get("head"),
+            EBodyPart.Chest => Strings.Get("chest"),
+            EBodyPart.Stomach => Strings.Get("stomach"),
+            EBodyPart.LeftArm => Strings.Get("left arm"),
+            EBodyPart.RightArm => Strings.Get("right arm"),
+            EBodyPart.LeftLeg => Strings.Get("left leg"),
+            EBodyPart.RightLeg => Strings.Get("right leg"),
             _ => ""
         };
     }

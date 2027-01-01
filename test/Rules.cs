@@ -72,6 +72,26 @@ Is("killer own grenade",Kl(Cause.Blast,"Me",true),"KILLED BY | YOURSELF | Your o
 Is("killer camping",Kl(Cause.Camping,"Vasya (Scav)"),"KILLED BY | CAMPING | You stayed around the same spot for too long");
 Is("killer bled",Kl(Cause.Bleeding,"Vasya (Scav)",false,"AKM","PS","head",40,1),"KILLED BY | Vasya (Scav) | You bled out after their hit | 40 m away  -  had 100% health left");
 Is("killer nobody",Kl(Cause.Bleeding),"KILLED BY | BLOOD LOSS"); Is("killer unknown",Kl(Cause.Unknown),"KILLED BY | SOMETHING UNKNOWN");
+Is("legacy score request", LastShiftServer.PaymentText.Message(null,true,100,1,1,1000).EndsWith("100 points, 1 wave cleared, 1 kill. 1,000 roubles."),true);
+Is("Russian pay", LastShiftServer.PaymentText.Message("ru",false,100,2,3,500).EndsWith("Пройдено волн: 2\nУбийств: 3\nВыплата: 500 руб."),true);
+Strings.Russian=true;
+Is("Russian card",Strings.Get("Tourniquet stash"),"Запас жгутов");
+Is("unknown text",Strings.Get("Unknown gun"),"Unknown gun");
+Is("Russian ammo",P(AmmoText.Describe("M855A1",49,44,1)),"M855A1 | Урон: 49, пробитие: 44 | Пробивает броню до класса 4");
+var ru=new Score();
+Is("Russian kill",ru.Kill(Foe.Pmc,true,45,100),"+350  ЧВК, в голову, 45 м");
+Is("same points",ru.Points,350);
+Is("Russian camping",Kl(Cause.Camping,""),"ПРИЧИНА СМЕРТИ | ШТРАФ ЗА КЕМПИНГ | Вы слишком долго не меняли позицию");
+Is("all level rules translated",Enum.GetValues<Rule>().All(rule=>Levels.Text(rule).Any(c=>c>='А' && c<='я')),true);
+Is("goal descriptions translated",Goals.All.All(g=>Strings.Get(g.Text)!=g.Text),true);
+Is("unlocked card",Goals.All.Single(g=>g.Id=="heads").RewardText,"Карта «Жнец»");
+var localized=new Progress();
+localized.Check(new Facts(Waves:3, Headshots:10));
+Is("localized progress keeps original keys",(localized.IsLocked("Reaper"),localized.OpenGuns().Single()),(false,"Mossberg 590A1"));
+Is("Russian level bonus",Levels.Describe(8).Contains("+80% к очкам"),true);
+Is("Russian stats count towards goals",ru.LongShots,1);
+Strings.Russian=false;
+Is("back to English",Strings.Get("Tourniquet stash"),"Tourniquet stash");
 string Wv(int n,int l=0,bool o=false,bool h=false)=>string.Join(" ",WavePlan.Build(n,"pmcBEAR",l,o,h).Select(x=>x.Role+x.Count));
 Is("wave 1",Wv(1),"cursedAssault3"); Is("wave 5",Wv(5),"bossTagilla1 cursedAssault3"); Is("wave 10",Wv(10),"bossKilla1 bossTagilla1 cursedAssault4"); Is("wave 11",Wv(11),"pmcBot9"); Is("wave 12",Wv(12),"pmcBEAR10"); Is("wave 15",Wv(15),"bossKilla1 bossTagilla1 cursedAssault9"); Is("wave 40",Wv(40),"bossKilla1 bossTagilla1 cursedAssault10"); Is("overtime",Wv(4,0,true),"pmcBEAR5");
 Is("level 1 same waves",Wv(4,1),Wv(4)); Is("level 2",Wv(1,2),"cursedAssault4"); Is("level 3 boss",Wv(5,3),"bossTagilla1 cursedAssault4 pmcBot2"); Is("level 3 normal",Wv(6,3),"pmcBEAR7"); Is("level 8 final",Wv(10,8),"bossKilla1 bossKilla1 bossTagilla1 cursedAssault5 pmcBot2"); Is("level 8 wave 5",Wv(5,8),"bossKilla1 bossTagilla1 cursedAssault4 pmcBot2"); Is("hunted",Wv(1,0,false,true),"bossTagilla1 cursedAssault3"); Is("hunted boss wave",Wv(5,0,false,true),Wv(5));
@@ -93,13 +113,14 @@ var sc=new Score(); for(int i=0;i<4;i++) sc.Kill(Foe.Scav,false,i==0?45:5,i*5); 
 File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":28,\"Bosses\":2,\"Seconds\":753,\"Survived\":false,\"When\":\"2026-12-31T14:58:12+02:00\"}]"); var old=new ScoreBoard(pf); Is("old scores still read",(old.Load()[0].Points,old.Load()[0].Level),(29481,0)); File.Delete(pf);
 {
   // Runs the hand-over four times a second, as the game does, and tells when what happened.
-  string Play(Func<float,bool> reloading, float until){ var h=new HandOver(); h.Start(0); var s=""; for(var t=0f;t<=until;t+=.25f){ var x=h.Next(t,reloading(t)); if(x!=HandOverStep.Wait) s+=$"{x}@{t} "; } return s.Trim(); }
+  string Play(Func<float,bool> reloading, float until){ var h=new HandOver(); h.Start(0); var s=""; for(var t=0f;t<=until;t+=.25f){ var x=h.Next(t,reloading(t)); if(x!=HandOverStep.Wait) s+=FormattableString.Invariant($"{x}@{t} "); } return s.Trim(); }
   Is("no reload: asked at once, then harder", Play(t=>false,5), "Drop@0 Remove@2.25 Force@4.5");
   Is("reload of 6 s: nothing is touched before it ends", Play(t=>t<6,7), "Drop@6");
   Is("reload that starts after the question: asked again later", Play(t=>t>=1&&t<5,6), "Drop@0 Drop@5");
   Is("reload that never ends: only after the longest wait", Play(t=>true,20), "Drop@15 Remove@17.25 Force@19.5");
   Is("force is repeated", Play(t=>false,7), "Drop@0 Remove@2.25 Force@4.5 Force@6.75");
 }
+LegRecoveryChecks.Run(Is);
 {
   // Asks as often as the game does. Tells how often each answer came and when the first of them was.
   string Look(Func<float,(float X,float Y)> at, Func<float,bool> busy, float until){ var r=new StuckRules(); var first=new SortedDictionary<StuckStep,(int N,float T)>(); for(var i=0;i*.4f<=until;i++){ var t=i*.4f; var p=at(t); var x=r.Next("a",p.X,p.Y,0,t,busy(t)); if(x!=StuckStep.Fine) first[x]=first.TryGetValue(x,out var f)?(f.N+1,f.T):(1,t); } return string.Join(" ",first.Select(f=>FormattableString.Invariant($"{f.Key}@{f.Value.T:0}"))); }
@@ -116,3 +137,4 @@ File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":
   var two=new StuckRules(); two.Next("a",0,0,0,0,false); two.Next("b",0,0,0,20,false); Is("everyone has their own time", (two.Next("a",0,0,0,31,false),two.Next("b",0,0,0,31,false)), (StuckStep.Move,StuckStep.Fine));
 }
 Console.WriteLine(bad==0?"ALL GOOD":bad+" FAILED");
+Environment.ExitCode = bad == 0 ? 0 : 1;

@@ -189,15 +189,22 @@ internal static class Gear
         return grants;
     }
 
-    public static string Describe(Weapon weapon, Gun gun)
+    public static Func<string> Describe(Weapon weapon, Gun gun)
     {
         var modes = (Weapon.EFireMode[])weapon.FireMode.AvailableEFireModes;
         var speed = Array.IndexOf(modes, Weapon.EFireMode.fullauto) >= 0 ? "Full auto" : Array.IndexOf(modes, Weapon.EFireMode.burst) >= 0 ? "Bursts" : weapon.BoltAction ? "Bolt action" : "Single shots";
         var rounds = weapon.GetCurrentMagazine()?.MaxCount ?? weapon.Chambers.Length;
-var ammo = Create(gun.Ammo).Cast<Ammo>();
+        var ammo = Create(gun.Ammo).Cast<Ammo>();
         var stats = ammo.AmmoTemplate;
-        return $"{speed}, {rounds} round{(rounds == 1 ? "" : "s")}\n{(gun.Spares == 0 ? "" : $"{Spares(gun)} spare magazines, ")}{LooseRounds(gun)} loose rounds\n"
-            + AmmoText.Describe(ammo.Name.Localized(), stats.Damage, stats.PenetrationPower, stats.ProjectileCount);
+        var name = ammo.Name.Localized();
+        var damage = stats.Damage;
+        var penetration = stats.PenetrationPower;
+        var pellets = stats.ProjectileCount;
+        var spares = Spares(gun);
+        var loose = LooseRounds(gun);
+        return () => Strings.Format("{0}, {1} {2}\n{3}{4} loose rounds\n", Strings.Get(speed), rounds,
+                Strings.Get(rounds == 1 ? "round" : "rounds"), gun.Spares == 0 ? "" : Strings.Format("{0} spare magazines, ", spares), loose)
+            + AmmoText.Describe(name, damage, penetration, pellets);
     }
 
     /// <summary>To drag onto an empty magazine, or for guns without one.</summary>
@@ -287,20 +294,22 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             ObjectsFactory.AssemblyType.Local,
             models.Cast<Il2CppSystem.Collections.Generic.ICollection<ResourceKey>>(),
             JobYieldPriority.General);
-        Loading.Add(loading);
+        if (!Coop.Hosting) Loading.Add(loading);
         return loading;
     }
 
     public static void Give(List<Grant> grants)
     {
+        // A stream of ammo grants must not keep a blocked pickup alive forever.
+        if (Coop.Client == null || Waiting.Count == 0) _since = Time.time;
         Load(grants);
         foreach (var grant in grants)
         {
             Waiting.Enqueue(grant);
         }
-
-        _since = Time.time;
     }
+
+    internal static bool WaitingForPickup => Coop.Client != null && Waiting.Count > 0;
 
     public static bool IsWaiting(Item item)
     {
@@ -366,13 +375,15 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
 
         Loading.Clear();
         var grant = Waiting.Peek();
+        // The local inventory can show an optimistic move before Fika replies.
+        if (!late && Coop.Client?.PickingUp(grant.Item) == true) return;
         if (grant.Slots == null ? Store(me, grant.Item) : Wear(me, grant))
         {
             Waiting.Dequeue();
             _since = Time.time;
             grant.Then?.Invoke();
         }
-        else if (late || (grant.Slots == null && Time.time - _since > GiveUpStoringAfter))
+        else if (late || (Coop.Client == null && grant.Slots == null && Time.time - _since > GiveUpStoringAfter))
         {
             LastShiftPlugin.LogSource.LogWarning($"Gave up on handing out {grant.Item.StringTemplateId}.");
             Waiting.Dequeue();
@@ -440,19 +451,44 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         Give(new(Loose(gun, Math.Clamp(MostSpareRounds - CountLoose(me, gun.Ammo), 0, left))));
     }
 
-    public static void AddRounds(Magazine magazine, int most)
+    public static int AddRounds(Magazine magazine, int most)
     {
         // Rounds in a revolver sit in slots of their own, which the hands are busy with.
         if (magazine == null || magazine.TryCast<CylinderMagazine>() != null || magazine.Count >= magazine.MaxCount)
         {
-            return;
+            return 0;
         }
 
         var ammo = magazine.FirstRealAmmo()?.StringTemplateId ?? AmmoOf.GetValueOrDefault(magazine.StringTemplateId);
-        if (ammo != null)
+        if (ammo == null) return 0;
+        int before = magazine.Count;
+        if (Coop.Client != null)
         {
-            Refill(magazine, ammo, most);
+            // A Fika magazine already belongs to a player. Give the actual rounds
+            // first and let the controller load them. A refused load leaves loose ammo.
+            int count = Math.Min(most, magazine.MaxCount - before);
+            int remaining = count;
+            var grants = new List<Grant>();
+            while (remaining > 0)
+            {
+                var stack = Create(ammo).Cast<Ammo>();
+                int amount = Math.Min(remaining, Math.Max(1, stack.StackMaxSize));
+                stack.StackObjectsCount = amount;
+                remaining -= amount;
+                grants.Add(new(stack, null, () =>
+                {
+                    var me = Singleton<GameWorld>.Instance.MainPlayer;
+                    if (!Magazines(me).Exists(m => m.Id == magazine.Id)) return;
+                    int load = Math.Min(amount, magazine.MaxCount - magazine.Count);
+                    if (load > 0)
+                        me.InventoryController.Cast<Player.PlayerInventoryController>().LoadMagazine(stack, magazine, load, false);
+                }));
+            }
+            Give(grants);
+            return count;
         }
+        Refill(magazine, ammo, most);
+        return magazine.Count - before;
     }
 
     /// <returns>How many did not fit.</returns>
@@ -462,9 +498,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         {
             if (rounds > 0 && AmmoOf.ContainsKey(magazine.StringTemplateId))
             {
-                var before = magazine.Count;
-                AddRounds(magazine, rounds);
-                rounds -= magazine.Count - before;
+                rounds -= AddRounds(magazine, rounds);
             }
         }
 
@@ -552,12 +586,18 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         foreach (var name in grant.Slots)
         {
             var slot = me.Equipment.GetSlot(name);
-            if (slot.ContainedItem != null)
+            if (slot.ContainedItem != null && slot.ContainedItem.Id != grant.Item.Id)
             {
                 continue;
             }
 
-            me.InventoryController.AddAndRaiseEvents(grant.Item, slot.CreateItemAddress());
+            if (Coop.Client != null)
+            {
+                if (slot.ContainedItem == null && !Coop.Client.Give(me, grant.Item, slot.CreateItemAddress()))
+                    return false;
+            }
+            else
+                me.InventoryController.AddAndRaiseEvents(grant.Item, slot.CreateItemAddress());
             LastShiftPlugin.Detail($"{grant.Item.StringTemplateId} is in {name}: {slot.ContainedItem != null}, examined: {me.Profile.Examined(grant.Item)}.");
             if (slot.ContainedItem == null)
             {
@@ -650,6 +690,11 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
                 me.InventoryController.RemoveItem(item, Answer($"Removing {item.StringTemplateId}"));
                 break;
             case HandOverStep.Force:
+                if (Coop.Client != null)
+                {
+                    me.InventoryController.RemoveItem(item, Answer($"Removing {item.StringTemplateId}"));
+                    break;
+                }
                 LastShiftPlugin.LogSource.LogWarning($"The game did not let go of {item.StringTemplateId}, taking it by force.");
                 if (LetGo(me, item, reloading))
                 {
@@ -840,9 +885,11 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
 
             foreach (var grid in container.Grids)
             {
+                if (Coop.Client != null && grid.Contains(item)) return true;
                 var location = grid.CheckCompatibility(item) ? grid.FindLocationForItem(item) : null;
                 if (location != null)
                 {
+                    if (Coop.Client != null) return Coop.Client.Give(me, item, location);
                     me.InventoryController.AddAndRaiseEvents(item, location);
                     return grid.Contains(item);
                 }
