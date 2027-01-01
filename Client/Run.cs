@@ -123,6 +123,7 @@ internal static class Run
             return;
         }
 
+        Hands.Tick(me);
         if (Team.InRaid)
         {
             TeamGear.Tick(me);
@@ -376,7 +377,7 @@ internal static class Run
             me.MovementContext.IsInPronePose = true;
             if (me.HandsController?.Item != null)
             {
-                me.SetEmptyHands(null);
+                Hands.Empty(me);
             }
         }
 
@@ -427,12 +428,12 @@ internal static class Run
         {
             me.MovementContext.IsInPronePose = true;
             me.TrySaveLastItemInHands();
-            me.SetEmptyHands(null);
+            Hands.Empty(me);
         }
         else
         {
             me.MovementContext.IsInPronePose = false;
-            me.TrySetLastEquippedWeapon();
+            Hands.TakeLast(me);
         }
     }
 
@@ -1006,6 +1007,7 @@ internal static class Run
         Enemies.Reset();
         Perks.Reset();
         Gear.Reset();
+        Hands.Reset();
         Cards.Reset();
         Loot.Reset();
         Spotter.Reset();

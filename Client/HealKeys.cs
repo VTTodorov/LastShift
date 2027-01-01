@@ -13,14 +13,19 @@ internal static class HealKeys
 {
     private const float SecondsBetween = 0.5f;
 
+    // The host refuses a key for something its copy of the player does not have yet.
+    private const float SecondsToReachHost = 3;
+
     private static readonly EBoundItem[] Keys = { EBoundItem.Item4, EBoundItem.Item5, EBoundItem.Item6 };
     private static readonly HashSet<string> Placed = new();
+    private static readonly Dictionary<string, float> Seen = new();
     private static float _next;
     private static float _quietUntil;
 
     public static void Reset()
     {
         Placed.Clear();
+        Seen.Clear();
         _next = 0;
     }
 
@@ -51,11 +56,21 @@ internal static class HealKeys
     {
         var carried = me.Equipment.GetAllItems().ToManagedList();
         var heals = carried.Where(Heals.IsOurs).ToDictionary(item => item.Id, item => item.StringTemplateId);
+        foreach (var id in heals.Keys)
+        {
+            Seen.TryAdd(id, Time.time);
+        }
+
         var wanted = HealOrder.Pick(heals);
         for (var i = 0; i < Keys.Length; i++)
         {
             var bound = me.InventoryController.Inventory.FastAccess.GetBoundItem(Keys[i]);
             if (wanted[i] == null || bound?.Id == wanted[i])
+            {
+                continue;
+            }
+
+            if (Team.IsGuest && Time.time < Seen[wanted[i]] + SecondsToReachHost)
             {
                 continue;
             }

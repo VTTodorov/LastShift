@@ -115,6 +115,10 @@ internal static class MapEntry
         entry.IconY = IconY;
         entry.DisabledForScav = true;
 
+        // A new character has not opened Factory yet, but can play here. Factory itself stays closed.
+        entry.LockedByQuest = false;
+        entry.HiddenWhenLockedByQuest = false;
+
         // Fika takes the length of the raid from here.
         entry.EscapeTimeLimit = RaidCreatedPatch.Minutes;
         LastShiftPlugin.Detail("Last Shift is on the map.");
