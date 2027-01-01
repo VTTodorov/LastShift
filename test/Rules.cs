@@ -100,4 +100,19 @@ File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":
   Is("reload that never ends: only after the longest wait", Play(t=>true,20), "Drop@15 Remove@17.25 Force@19.5");
   Is("force is repeated", Play(t=>false,7), "Drop@0 Remove@2.25 Force@4.5 Force@6.75");
 }
+{
+  // Asks as often as the game does. Tells how often each answer came and when the first of them was.
+  string Look(Func<float,(float X,float Y)> at, Func<float,bool> busy, float until){ var r=new StuckRules(); var first=new SortedDictionary<StuckStep,(int N,float T)>(); for(var i=0;i*.4f<=until;i++){ var t=i*.4f; var p=at(t); var x=r.Next("a",p.X,p.Y,0,t,busy(t)); if(x!=StuckStep.Fine) first[x]=first.TryGetValue(x,out var f)?(f.N+1,f.T):(1,t); } return string.Join(" ",first.Select(f=>FormattableString.Invariant($"{f.Key}@{f.Value.T:0}"))); }
+  Is("walking is fine", Look(t=>(t*2,0),t=>false,120), "");
+  Is("slow walking is fine", Look(t=>(t*.2f,0),t=>false,120), "");
+  Is("standing for 30 s", Look(t=>(0,0),t=>false,30.5f), "Move@30");
+  Is("back and forth on the spot is standing", Look(t=>(t%2,0),t=>false,30.5f), "Move@30");
+  Is("moved away in time", Look(t=>(t>29?10:0,0),t=>false,58), "");
+  Is("moved by us, starts from zero", Look(t=>(t>30.2f?30:0,0),t=>false,59), "Move@30");
+  Is("up the stairs is moving", Look(t=>(0,t>20?4:0),t=>false,49), "");
+  Is("nothing during a fight", Look(t=>(0,0),t=>true,200), "");
+  Is("still there after a long fight: moved first, not replaced", Look(t=>(0,0),t=>t<100,105), "Move@100");
+  Is("cannot be moved", Look(t=>(0,0),t=>false,45), "Move@30 Replace@40");
+  var two=new StuckRules(); two.Next("a",0,0,0,0,false); two.Next("b",0,0,0,20,false); Is("everyone has their own time", (two.Next("a",0,0,0,31,false),two.Next("b",0,0,0,31,false)), (StuckStep.Move,StuckStep.Fine));
+}
 Console.WriteLine(bad==0?"ALL GOOD":bad+" FAILED");

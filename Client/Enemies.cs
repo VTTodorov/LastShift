@@ -28,7 +28,11 @@ internal static class Enemies
     private const float SprintMetres = 15;
     private const float CloseMetres = 5;
 
+    // Someone right below the player is not close, but a whole floor away.
+    private const float CloseHeight = 2;
+
     private static readonly RollCall Wave = new();
+    private static readonly StuckRules Stuck = new();
     private static readonly Dictionary<string, Player> Alive = new();
     private static readonly HashSet<IntPtr> Ours = new();
     private static readonly HashSet<string> Credited = new();
@@ -38,6 +42,7 @@ internal static class Enemies
     private static float _nextReport;
     private static float _nextReplacement;
     private static float _started;
+    private static float _arriveBy;
     private static float _nextOrder;
 
     /// <summary>Who of the wave died since the last look.</summary>
@@ -50,6 +55,7 @@ internal static class Enemies
         Wave.Clear();
         Alive.Clear();
         _started = Time.time;
+        _arriveBy = Time.time + SecondsToArrive;
         _nextReplacement = Time.time + SecondsUntilReplaced;
         _nextOrder = 0;
         foreach (var player in Hostile())
@@ -104,7 +110,7 @@ internal static class Enemies
 
         var age = Time.time - _started;
         var missing = Wave.Missing();
-        if (missing.Count > 0 && age > SecondsToArrive)
+        if (missing.Count > 0 && Time.time > _arriveBy)
         {
             LastShiftPlugin.LogSource.LogWarning($"{missing.Count} of {Wave.Expected} enemies never arrived.");
             Wave.StopWaiting();
@@ -226,6 +232,7 @@ internal static class Enemies
         BlockedNames.Clear();
         LastSawPlayer.Clear();
         Routes.Clear();
+        Stuck.Clear();
     }
 
     /// <summary>Bots would otherwise stay where they are until they see or hear something.</summary>
@@ -239,6 +246,11 @@ internal static class Enemies
             if (bot == null || bot.IsDead || bot.BotState != EBotState.Active)
             {
                 report.Add("not ready");
+                if (StuckStepOf(player, false) == StuckStep.Replace)
+                {
+                    Replace(player);
+                }
+
                 continue;
             }
 
@@ -264,7 +276,25 @@ internal static class Enemies
         var role = player.Profile.Info.Settings.Role;
         var distance = Vector3.Distance(player.Position, me.Position);
         var target = me.Cast<IPlayer>();
-        if (!bot.EnemiesController.EnemyInfos.TryGetValue(target, out var enemy) || enemy == null)
+        var known = bot.EnemiesController.EnemyInfos.TryGetValue(target, out var enemy) && enemy != null;
+        var stuck = StuckStepOf(player, known && enemy.IsVisible);
+        if (stuck == StuckStep.Replace)
+        {
+            Replace(player);
+            return $"{role} {distance:0} m, stuck and replaced";
+        }
+
+        if (stuck == StuckStep.Move && FindPlace(me, out var free))
+        {
+            LastShiftPlugin.LogSource.LogInfo($"{role} was stuck at {player.Position}, {distance:0} m from the player at {me.Position}. Moved to {free}.");
+            bot.StopMove();
+            bot.Mover.AllowTeleport();
+            bot.Mover.Teleport(free);
+            Routes.Remove(player.ProfileId);
+            return $"{role} {distance:0} m, stuck and moved";
+        }
+
+        if (!known)
         {
             bot.BotsGroup.ReportAboutEnemy(target, EEnemyPartVisibleType.Sence, bot);
             return $"{role} {distance:0} m, did not know the player";
@@ -308,7 +338,7 @@ internal static class Enemies
             return $"{role} {distance:0} m, fetched";
         }
 
-        if (distance <= CloseMetres)
+        if (distance <= CloseMetres && Math.Abs(player.Position.y - me.Position.y) < CloseHeight)
         {
             return $"{role} {distance:0} m, close";
         }
@@ -330,9 +360,30 @@ internal static class Enemies
         return $"{role} {distance:0} m, on the way at {player.Velocity.magnitude:0.0} m/s ({bot.Brain.ActiveLayerName()}{(rerouted ? ", rerouted" : "")})";
     }
 
+    private static StuckStep StuckStepOf(Player player, bool busy)
+    {
+        var place = player.Position;
+        return Stuck.Next(player.ProfileId, place.x, place.y, place.z, Time.time, busy);
+    }
+
+    /// <summary>For someone who cannot be moved. Another one of the same kind comes, so that the wave stays as big as it was.</summary>
+    private static void Replace(Player player)
+    {
+        var role = RoleOf(player);
+        LastShiftPlugin.LogSource.LogInfo($"{role} was stuck at {player.Position} and could not be moved. Sending another one.");
+        Stuck.Forget(player.ProfileId);
+        player.ActiveHealthController?.Kill(EDamageType.Bullet);
+        Send(role);
+        Wave.Want(role);
+        _nextReplacement = Time.time + SecondsUntilReplaced;
+        _arriveBy = Time.time + SecondsToArrive;
+    }
+
     /// <summary>Somewhere near that the player cannot see.</summary>
     private static bool FindPlace(Player me, out Vector3 place)
     {
+        // The player may stand on something that the enemies cannot walk on, and then no way would lead there.
+        var goal = NavMesh.SamplePosition(me.Position, out var floor, 3, NavMesh.AllAreas) ? floor.position : me.Position;
         var path = new NavMeshPath();
         for (var i = 0; i < 15; i++)
         {
@@ -342,7 +393,7 @@ internal static class Enemies
                 && Vector3.Distance(ground.position, me.Position) > 20
                 && !Yards.IsClosed(ground.position)
                 && Physics.Linecast(me.Position + Vector3.up * 1.6f, ground.position + Vector3.up * 1.5f, LayerMask.GetMask("HighPolyCollider", "LowPolyCollider", "Terrain"))
-                && NavMesh.CalculatePath(ground.position, me.Position, NavMesh.AllAreas, path)
+                && NavMesh.CalculatePath(ground.position, goal, NavMesh.AllAreas, path)
                 && path.status == NavMeshPathStatus.PathComplete)
             {
                 place = ground.position;

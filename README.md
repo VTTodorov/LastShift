@@ -102,12 +102,13 @@ The money comes in a message from the Shift Foreman, apart from your quest rewar
 - The two outside areas, the south yard and the loading area at Gate_o, are closed.
 - Bodies disappear when the next wave starts, which keeps long runs smooth.
 - The end screen says who or what killed you.
+- An enemy that gets stuck for 30 seconds is moved to another spot near you.
 - If you see no enemy for a minute, all of them are marked through the walls until you see one.
 - Camping hurts. After 25 seconds around the same spot you get a warning, and 10 seconds later you start losing health, more and more until you get 7 meters away. A floor up or down counts too.
 - A raid lasts up to 4 hours, so there is time for many runs.
 - Closing the game in the middle of a run pays nothing.
 - Normal Factory raids stay as they are.
-- Made for single player. It has not been tested with Fika.
+- Made for single player. It does not work with Fika.
 - Mods that change enemy spawns on Factory may get in the way.
 
 ## Reporting a problem
