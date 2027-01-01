@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Comfort.Common;
 using EFT;
 using EFT.Interactive;
@@ -66,7 +67,13 @@ internal static class Loot
     /// <summary>The player's old gun disappears from the floor.</summary>
     public static void Trash(Item item)
     {
-        Thrown.Add(item.Id);
+        Trash(item.Id);
+        Team.Send(TeamMessages.Write(MessageKind.Trash, item.Id));
+    }
+
+    public static void Trash(string id)
+    {
+        Thrown.Add(id);
     }
 
     public static void DropFrom(IReadOnlyList<Death> deaths, int wave)
@@ -252,6 +259,8 @@ internal static class Loot
 
     private static bool IsPlayers(LootItem item)
     {
-        return item.LastOwner?.ProfileId == Singleton<GameWorld>.Instance?.MainPlayer?.ProfileId && !Drops.Exists(drop => drop.Item.Id == item.ItemId);
+        // What a teammate puts down is for everyone.
+        var owner = item.LastOwner?.ProfileId;
+        return owner != null && (owner == Singleton<GameWorld>.Instance?.MainPlayer?.ProfileId || Team.Others.Any(other => other.ProfileId == owner)) && !Drops.Exists(drop => drop.Item.Id == item.ItemId);
     }
 }

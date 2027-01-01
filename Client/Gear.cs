@@ -266,6 +266,13 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             return null;
         }
 
+        var loading = LoadModels(ModelsOf(grants));
+        Loading.Add(loading);
+        return loading;
+    }
+
+    public static Il2CppSystem.Collections.Generic.List<ResourceKey> ModelsOf(List<Grant> grants)
+    {
         var models = new Il2CppSystem.Collections.Generic.List<ResourceKey>();
         foreach (var grant in grants)
         {
@@ -282,18 +289,26 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             }
         }
 
-        var loading = Singleton<GameWorld>.Instance.ObjectsFactory.LoadBundlesAndCreatePools(
+        return models;
+    }
+
+    public static Il2CppSystem.Threading.Tasks.Task LoadModels(Il2CppSystem.Collections.Generic.List<ResourceKey> models)
+    {
+        return Singleton<GameWorld>.Instance.ObjectsFactory.LoadBundlesAndCreatePools(
             ObjectsFactory.PoolsCategory.Raid,
             ObjectsFactory.AssemblyType.Local,
             models.Cast<Il2CppSystem.Collections.Generic.ICollection<ResourceKey>>(),
             JobYieldPriority.General);
-        Loading.Add(loading);
-        return loading;
     }
 
     public static void Give(List<Grant> grants)
     {
         Load(grants);
+        if (Team.IsShared)
+        {
+            TeamGear.AskToLoad(ModelsOf(grants).ToManagedList());
+        }
+
         foreach (var grant in grants)
         {
             Waiting.Enqueue(grant);
@@ -351,7 +366,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         }
 
         var late = Time.time - _since > GiveUpAfter;
-        if (!late && Loading.Exists(task => !task.IsCompleted))
+        if (!late && (Loading.Exists(task => !task.IsCompleted) || TeamGear.IsWaiting))
         {
             return;
         }
@@ -452,6 +467,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         if (ammo != null)
         {
             Refill(magazine, ammo, most);
+            TeamGear.Touch(magazine);
         }
     }
 
@@ -565,6 +581,8 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
                 continue;
             }
 
+            TeamGear.Added(grant.Item);
+
             var gun = grant.Item.TryCast<Weapon>();
             if (gun != null)
             {
@@ -654,6 +672,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
                 if (LetGo(me, item, reloading))
                 {
                     SlotOf(me, item)?.RemoveItemWithoutRestrictions();
+                    Team.Send(TeamMessages.Write(MessageKind.Gone, item.Id));
                 }
 
                 break;
@@ -844,7 +863,13 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
                 if (location != null)
                 {
                     me.InventoryController.AddAndRaiseEvents(item, location);
-                    return grid.Contains(item);
+                    if (!grid.Contains(item))
+                    {
+                        return false;
+                    }
+
+                    TeamGear.Added(item);
+                    return true;
                 }
             }
         }

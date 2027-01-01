@@ -114,6 +114,9 @@ internal static class MapEntry
         entry.IconX = IconX;
         entry.IconY = IconY;
         entry.DisabledForScav = true;
+
+        // Fika takes the length of the raid from here.
+        entry.EscapeTimeLimit = RaidCreatedPatch.Minutes;
         LastShiftPlugin.Detail("Last Shift is on the map.");
         return entry;
     }

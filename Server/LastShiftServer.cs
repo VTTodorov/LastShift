@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Reflection;
+using HarmonyLib;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Reflection.Patching;
@@ -30,7 +31,7 @@ public sealed class LastShiftMetadata : IModMetadata
     public string Name { get; init; } = "LastShift";
     public string Author { get; init; } = "VTTodorov";
     public List<string> Contributors { get; init; }
-    public SemanticVersioning.Version Version { get; init; } = new("1.2.0");
+    public SemanticVersioning.Version Version { get; init; } = new("1.3.0");
     public SemanticVersioning.Range SptVersion { get; init; } = new("~5.0.1");
     public List<string> Incompatibilities { get; init; }
     public Dictionary<string, SemanticVersioning.Range> ModDependencies { get; init; }
@@ -76,6 +77,7 @@ public sealed class LastShiftPreload(IEnumerable<IRuntimePatch> patches, LocaleT
 /// <summary>Who wants the next Factory raid to be a run, and whose current raid is one.</summary>
 internal static class Runs
 {
+    // Whether the map has to be emptied for it too, and not only the character protected.
     public static readonly ConcurrentDictionary<string, bool> Wanted = new();
 
     // On disk, because a server that restarts during a run must still know not to save its result.
@@ -121,6 +123,12 @@ internal static class Runs
 public record WaveRequest : IRequestData
 {
     public int Wave { get; set; }
+}
+
+public record JoinRequest : IRequestData
+{
+    public string Host { get; set; } = "";
+    public bool Chosen { get; set; }
 }
 
 public record ScoreRequest : IRequestData
@@ -230,6 +238,23 @@ public class LastShiftRouter(JsonUtil jsonUtil, Paymaster paymaster) : StaticRou
     }),
     new RouteAction<EmptyRequestData>("/lastshift/active", (_, _, session, _, _) =>
         ValueTask.FromResult(Runs.IsActive(session.ToString()) ? "yes" : "no")),
+    // With Fika, somebody is about to join another player's raid, which is a run already if it ever becomes one.
+    new RouteAction<JoinRequest>("/lastshift/join", (_, request, session, _, _) =>
+    {
+        // The host's id becomes part of a path.
+        var joins = MongoId.IsValidMongoId(request.Host) && Runs.IsActive(request.Host);
+        if (joins || request.Chosen)
+        {
+            // Everyone has the same map, so a guest who is wrong here must not empty it.
+            Runs.Wanted[session.ToString()] = joins;
+        }
+        else
+        {
+            Runs.Wanted.TryRemove(session.ToString(), out _);
+        }
+
+        return ValueTask.FromResult(joins || request.Chosen ? "yes" : "no");
+    }),
     new RouteAction<WaveRequest>("/lastshift/wave", (_, request, session, _, _) =>
     {
         if (Runs.IsActive(session.ToString()))
@@ -260,7 +285,9 @@ public sealed class RaidStartPatch : AbstractPatch
             ?? throw new InvalidOperationException("Could not find StartLocalRaidAsync.");
     }
 
+    // First, because Fika's own hook replaces the method.
     [PatchPrefix]
+    [HarmonyPriority(Priority.First)]
     public static void Prefix(MongoId sessionId)
     {
         // Left over if the game closed during a run.
@@ -271,18 +298,28 @@ public sealed class RaidStartPatch : AbstractPatch
     public static void Postfix(MongoId sessionId, StartLocalRaidRequestData request, ref Task<StartLocalRaidResponseData> __result)
     {
         var isPmc = !string.Equals(request.PlayerSide, "savage", StringComparison.OrdinalIgnoreCase);
-        if (isPmc && Runs.IsFactory(request.Location) && Runs.Wanted.TryRemove(sessionId.ToString(), out _))
+        if (isPmc && Runs.IsFactory(request.Location) && Runs.Wanted.TryRemove(sessionId.ToString(), out var emptiesMap))
         {
-            __result = Prepare(sessionId, __result);
+            __result = Prepare(sessionId, __result, emptiesMap);
         }
     }
 
-    private static async Task<StartLocalRaidResponseData> Prepare(MongoId sessionId, Task<StartLocalRaidResponseData> original)
+    private static async Task<StartLocalRaidResponseData> Prepare(MongoId sessionId, Task<StartLocalRaidResponseData> original, bool emptiesMap)
     {
         var response = await original;
+        if (emptiesMap)
+        {
+            Empty(response.LocationLoot);
+        }
 
-        // A copy made for this raid, so the map itself stays as it is.
-        var map = response.LocationLoot;
+        Runs.SetWaves(sessionId.ToString(), 0);
+        _logger.Info("Last Shift: this raid is a run. Nothing that happens in it changes the character.");
+        return response;
+    }
+
+    /// <param name="map">A copy made for this raid, so the map itself stays as it is. With Fika everyone in the raid gets the same one.</param>
+    private static void Empty(LocationBase map)
+    {
         map.Waves = [];
         map.BossLocationSpawn = [];
         map.Transits = [];
@@ -300,9 +337,6 @@ public sealed class RaidStartPatch : AbstractPatch
         map.EscapeTimeLimit = Minutes;
         map.EscapeTimeLimitPVE = Minutes;
         map.EscapeTimeLimitCoop = Minutes;
-        Runs.SetWaves(sessionId.ToString(), 0);
-        _logger.Info("Last Shift: this raid is a run. Nothing that happens in it changes the character.");
-        return response;
     }
 }
 

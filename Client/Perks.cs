@@ -199,7 +199,7 @@ internal static class Perks
         {
             if (Has(Perk.Shockwave))
             {
-                Shockwave(death.Place);
+                Shockwave(me, death.Place);
             }
 
             if (!death.ByPlayer)
@@ -342,23 +342,18 @@ internal static class Perks
             var health = enemy.HealthController.GetBodyPartHealth(EBodyPart.Common);
             if (health.Current < health.Maximum * ExecutionerHealth)
             {
-                Enemies.Credit(enemy);
-                enemy.ActiveHealthController.Kill(EDamageType.Bullet);
+                Enemies.Hurt(me, enemy, 0);
             }
         }
     }
 
-    private static void Shockwave(Vector3 place)
+    private static void Shockwave(Player me, Vector3 place)
     {
         foreach (var enemy in Enemies.Hostile())
         {
             if (Vector3.Distance(enemy.Position, place) <= ShockwaveMetres)
             {
-                enemy.ActiveHealthController.ApplyDamage(EBodyPart.Chest, ShockwaveDamage, new DamageInfo());
-                if (!enemy.HealthController.IsAlive)
-                {
-                    Enemies.Credit(enemy);
-                }
+                Enemies.Hurt(me, enemy, ShockwaveDamage);
             }
         }
     }
@@ -396,6 +391,7 @@ internal static class Perks
                 {
                     repairable.MaxDurability = repairable.TemplateDurability;
                     repairable.Durability = repairable.TemplateDurability;
+                    TeamGear.Touch(item);
                 }
             }
         }

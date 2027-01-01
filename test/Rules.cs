@@ -115,4 +115,40 @@ File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":
   Is("cannot be moved", Look(t=>(0,0),t=>false,45), "Move@30 Replace@40");
   var two=new StuckRules(); two.Next("a",0,0,0,0,false); two.Next("b",0,0,0,20,false); Is("everyone has their own time", (two.Next("a",0,0,0,31,false),two.Next("b",0,0,0,31,false)), (StuckStep.Move,StuckStep.Fine));
 }
+{
+  string W(int n,int players,int level=0)=>string.Join(",",WavePlan.ForTeam(WavePlan.Build(n,"pmc",level,false,false),players).Select(x=>$"{x.Role}{x.Count}"));
+  foreach(var n in Enumerable.Range(1,30)) Is($"wave {n} alone is unchanged", W(n,1,8), string.Join(",",WavePlan.Build(n,"pmc",8,false,false).Select(x=>$"{x.Role}{x.Count}")));
+  Is("wave 1 for two", W(1,2), "cursedAssault5"); Is("wave 1 for four", W(1,4), "cursedAssault8");
+  Is("bosses do not multiply", W(10,3), "bossKilla1,bossTagilla1,cursedAssault8"); Is("late wave has a limit", W(16,5), "pmc20");
+
+  T Trip<T>(byte[] sent, MessageKind want, Func<BinaryReader,T> read){ using var reader=TeamMessages.Open(sent,out var kind); Is($"{want} kind",kind,want); var got=read(reader); Is($"{want} is read to the end",reader.BaseStream.Position,reader.BaseStream.Length); return got; }
+  var state=new TeamState(2,TeamPhase.Fighting,7,3,12.5f,9,true); Is("state", Trip(TeamMessages.Write(state),MessageKind.State,TeamMessages.ReadState), state);
+  var status=new MemberStatus(2,-1,true,false,true); Is("status", Trip(TeamMessages.Write(status),MessageKind.Status,TeamMessages.ReadStatus), status);
+  var dead=new List<DeathReport>{new(3,"a",true,1,2,3),new(4,null,false,0,0,0)}; var back=Trip(TeamMessages.Write(dead),MessageKind.Deaths,TeamMessages.ReadDeaths); Is("deaths",(back.Count,back[0],back[1].Killer),(2,dead[0],""));
+  var hurt=new HurtRequest("bot",35); Is("hurt", Trip(TeamMessages.Write(hurt),MessageKind.Hurt,TeamMessages.ReadHurt), hurt);
+  var load=Trip(TeamMessages.Write(new LoadRequest(5,new List<(string,string)>{("x/y","r"),("z",null)})),MessageKind.Load,TeamMessages.ReadLoad); Is("load",(load.Number,load.Models.Count,load.Models[0],load.Models[1]),(5,2,("x/y","r"),("z","")));
+  Is("loaded", Trip(TeamMessages.Write(new LoadAnswer("me",5)),MessageKind.Loaded,TeamMessages.ReadLoaded), new LoadAnswer("me",5));
+  var add=Trip(TeamMessages.Write(new AddedItem("p","main",true,1,2,true,new byte[]{1,2,3})),MessageKind.Add,TeamMessages.ReadAdded); Is("added",(add.Parent,add.Container,add.InGrid,add.X,add.Y,add.Rotated,string.Join("",add.Item)),("p","main",true,1,2,true,"123"));
+  var change=Trip(TeamMessages.Write(new ChangedItem("m",null,10,-1,-1)),MessageKind.Change,TeamMessages.ReadChanged); Is("changed without magazine",change,new ChangedItem("m",null,10,-1,-1));
+  change=Trip(TeamMessages.Write(new ChangedItem("m",new byte[]{9},-1,-1,-1)),MessageKind.Change,TeamMessages.ReadChanged); Is("changed magazine",string.Join("",change.Magazine),"9");
+  Is("gone", Trip(TeamMessages.Write(MessageKind.Gone,"id"),MessageKind.Gone,x=>x.ReadString()), "id");
+  Is("other version is refused", TeamMessages.Open(new byte[]{99,1,0},out _), null); Is("nothing is refused", TeamMessages.Open(Array.Empty<byte>(),out _), null);
+  bool Throws(byte[] sent, Action<BinaryReader> read){ try { using var reader=TeamMessages.Open(sent,out _); read(reader); return false; } catch(IOException){ return true; } catch(InvalidDataException){ return true; } }
+  Is("cut short", Throws(TeamMessages.Write(add)[..^1],x=>TeamMessages.ReadAdded(x)), true);
+  Is("silly count", Throws(new byte[]{TeamMessages.Version,(byte)MessageKind.Deaths,255,255,255,127},x=>TeamMessages.ReadDeaths(x)), true);
+
+  var team=new TeamRules(); var both=new[]{"b","c"};
+  Is("nobody heard of, nobody to wait for",(team.AllReady(both,1,0,0),team.Speakers(both,0)),(true,0));
+  team.Heard("b",new(1,0,false,false,false),0); team.Heard("c",new(1,-1,false,true,false),0);
+  Is("one is ready",(team.Ready(both,1,0,1),team.AllReady(both,1,0,1)),(1,false));
+  Is("overtime counts for all",(team.Any(both,1,1,m=>m.Overtime),team.Any(both,1,1,m=>m.Hunted)),(true,false));
+  Is("whoever goes silent is not waited for",team.AllReady(both,1,0,7),true);
+  team.Heard("b",new(1,0,true,false,false),10); team.Heard("c",new(1,0,false,false,false),10);
+  Is("one down",(team.IsDown("b"),team.IsDown("c"),team.AllDown(both,1,10)),(true,false,false));
+  team.Heard("c",new(1,0,true,false,false),11); Is("all down",team.AllDown(both,1,11),true);
+  Is("down in the last run does not count",team.AllDown(both,2,11),false); Is("ready in the last run does not count",team.AllReady(both,2,0,11),false);
+  Is("whoever left is not asked",team.AllDown(new[]{"b"},1,11),true); team.Clear(); Is("cleared",team.IsDown("b"),false);
+
+  var far=new Progress{Open=1}; Is("a teammate's level opens only the next one",(far.Won(6),far.Open),(true,2)); var own=new Progress{Open=2}; Is("own level opens the next",(own.Won(2),own.Open),(true,3)); Is("an old level opens nothing",(own.Won(1),own.Open),(false,3));
+}
 Console.WriteLine(bad==0?"ALL GOOD":bad+" FAILED");

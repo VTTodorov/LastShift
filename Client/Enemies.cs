@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Comfort.Common;
 using EFT;
+using EFT.Ballistics;
 using JsonType;
 using UnityEngine;
 using UnityEngine.AI;
@@ -35,7 +37,8 @@ internal static class Enemies
     private static readonly StuckRules Stuck = new();
     private static readonly Dictionary<string, Player> Alive = new();
     private static readonly HashSet<IntPtr> Ours = new();
-    private static readonly HashSet<string> Credited = new();
+    // Who gets the kill of an enemy that a perk killed.
+    private static readonly Dictionary<string, string> Credited = new();
     private static readonly HashSet<string> BlockedNames = new();
     private static readonly Dictionary<string, float> LastSawPlayer = new();
     private static readonly Dictionary<string, (Vector3 Place, float Time)> Routes = new();
@@ -48,7 +51,7 @@ internal static class Enemies
     /// <summary>Who of the wave died since the last look.</summary>
     public static List<Death> NewDeaths { get; } = new();
 
-    public static int Left => Alive.Count + Wave.Missing().Count;
+    public static int Left => Team.IsGuest ? Team.State?.Left ?? 0 : Alive.Count + Wave.Missing().Count;
 
     public static void Send(IReadOnlyList<(string Role, int Count)> wave)
     {
@@ -77,10 +80,28 @@ internal static class Enemies
     /// <summary>Nobody is left for the next run.</summary>
     public static void Purge()
     {
+        if (Team.IsGuest)
+        {
+            return;
+        }
+
         foreach (var player in Hostile())
         {
             player.ActiveHealthController?.Kill(EDamageType.Bullet);
         }
+    }
+
+    /// <summary>For a wave that runs on the host's side.</summary>
+    public static void WatchWave()
+    {
+        _started = Time.time;
+    }
+
+    /// <summary>What the host says about it.</summary>
+    public static void Watch()
+    {
+        NewDeaths.Clear();
+        NewDeaths.AddRange(Team.TakeDeaths().ConvertAll(ToDeath));
     }
 
     /// <returns>Whether the wave is over.</returns>
@@ -94,13 +115,9 @@ internal static class Enemies
             Wave.See(player.ProfileId, RoleOf(player));
         }
 
-        foreach (var (id, player) in Alive)
-        {
-            if (!now.ContainsKey(id))
-            {
-                NewDeaths.Add(Describe(player));
-            }
-        }
+        var deaths = Alive.Where(known => !now.ContainsKey(known.Key)).Select(known => Describe(known.Value)).ToList();
+        NewDeaths.AddRange(deaths.ConvertAll(ToDeath));
+        Team.Tell(deaths);
 
         Alive.Clear();
         foreach (var (id, player) in now)
@@ -126,25 +143,32 @@ internal static class Enemies
         if (Time.time >= _nextOrder)
         {
             _nextOrder = Time.time + SecondsBetweenOrders;
-            HuntPlayer(age);
+            HuntPlayers(age);
         }
 
         return Left == 0;
     }
 
-    private static Death Describe(Player player)
+    private static Death ToDeath(DeathReport report)
+    {
+        var me = Singleton<GameWorld>.Instance.MainPlayer;
+        var place = new Vector3(report.X, report.Y, report.Z);
+        return new((WildSpawnType)report.Role, report.Killer == me.ProfileId, report.Head, Vector3.Distance(place, me.Position), place);
+    }
+
+    private static DeathReport Describe(Player player)
     {
         try
         {
             // The body is still there, and remembers what hit it last.
-            var me = Singleton<GameWorld>.Instance.MainPlayer;
-            var credited = Credited.Remove(player.ProfileId);
-            return new(player.Profile.Info.Settings.Role, credited || player.LastAggressor?.ProfileId == me.ProfileId, !credited && player.LastBodyPart == EBodyPart.Head, Vector3.Distance(player.Position, me.Position), player.Position);
+            var credited = Credited.Remove(player.ProfileId, out var killer);
+            var place = player.Position;
+            return new((int)player.Profile.Info.Settings.Role, credited ? killer : player.LastAggressor?.ProfileId, !credited && player.LastBodyPart == EBodyPart.Head, place.x, place.y, place.z);
         }
         catch (Exception exception)
         {
             LastShiftPlugin.LogSource.LogWarning($"Could not tell how an enemy died. {exception.Message.Split('\n')[0]}");
-            return new(WildSpawnType.assault, false, false, 0, Vector3.zero);
+            return new((int)WildSpawnType.assault, null, false, 0, 0, 0);
         }
     }
 
@@ -158,7 +182,7 @@ internal static class Enemies
         var found = new List<Player>();
         foreach (var player in Singleton<GameWorld>.Instance.AllAlivePlayersList)
         {
-            if (player != null && !player.IsYourPlayer && player.IsAI && player.HealthController?.IsAlive == true)
+            if (player != null && !player.IsYourPlayer && Team.IsBot(player) && player.HealthController?.IsAlive == true)
             {
                 found.Add(player);
             }
@@ -204,10 +228,44 @@ internal static class Enemies
 
     public static float Age => Time.time - _started;
 
-    /// <summary>For an enemy that a perk kills or hurts, which the game does not know about.</summary>
-    public static void Credit(Player enemy)
+    /// <summary>By a perk, which the game does not know about.</summary>
+    /// <param name="damage">Nothing kills.</param>
+    public static void Hurt(Player me, Player enemy, float damage)
     {
-        Credited.Add(enemy.ProfileId);
+        if (Team.IsGuest)
+        {
+            Team.Hurt(enemy, damage);
+        }
+        else
+        {
+            Hurt(me.ProfileId, enemy, damage);
+        }
+    }
+
+    public static void HurtFor(string teammate, HurtRequest hurt)
+    {
+        var enemy = Hostile().FirstOrDefault(player => player.ProfileId == hurt.Enemy);
+        if (enemy != null)
+        {
+            Hurt(teammate, enemy, hurt.Damage);
+        }
+    }
+
+    private static void Hurt(string by, Player enemy, float damage)
+    {
+        // Before the blow, because the next look at the dead can come from within it.
+        Credited[enemy.ProfileId] = by;
+        if (damage <= 0)
+        {
+            enemy.ActiveHealthController.Kill(EDamageType.Bullet);
+            return;
+        }
+
+        enemy.ActiveHealthController.ApplyDamage(EBodyPart.Chest, damage, new DamageInfo());
+        if (enemy.HealthController.IsAlive)
+        {
+            Credited.Remove(enemy.ProfileId);
+        }
     }
 
     public static bool IsOurs(BossLocationSpawn wave)
@@ -236,9 +294,11 @@ internal static class Enemies
     }
 
     /// <summary>Bots would otherwise stay where they are until they see or hear something.</summary>
-    private static void HuntPlayer(float age)
+    private static void HuntPlayers(float age)
     {
         var me = Singleton<GameWorld>.Instance.MainPlayer;
+        var targets = Team.Targets(me);
+        var down = Team.Others.Prepend(me).Where(Team.IsDown).ToList();
         var report = new List<string>();
         foreach (var player in Hostile())
         {
@@ -256,7 +316,8 @@ internal static class Enemies
 
             try
             {
-                report.Add(Hunt(player, bot, me, age));
+                down.ForEach(lying => Forget(bot, lying));
+                report.Add(Hunt(player, bot, targets.MinBy(target => Vector3.Distance(target.Position, player.Position)), age));
             }
             catch (Exception exception)
             {
@@ -271,6 +332,25 @@ internal static class Enemies
         }
     }
 
+    /// <summary>Nobody shoots at whoever is down already.</summary>
+    private static void Forget(BotOwner bot, Player lying)
+    {
+        var person = lying.Cast<IPlayer>();
+        if (!bot.EnemiesController.EnemyInfos.ContainsKey(person))
+        {
+            return;
+        }
+
+        bot.BotsGroup.RemoveInfo(person);
+        bot.Memory.DeleteInfoAboutEnemy(person);
+        bot.EnemiesController.EnemyInfos.Remove(person);
+        if (bot.Memory.GoalEnemy?.ProfileId == lying.ProfileId)
+        {
+            bot.Memory.GoalEnemy = null;
+        }
+    }
+
+    /// <param name="me">The player this one goes for.</param>
     private static string Hunt(Player player, BotOwner bot, Player me, float age)
     {
         var role = player.Profile.Info.Settings.Role;
@@ -379,20 +459,22 @@ internal static class Enemies
         _arriveBy = Time.time + SecondsToArrive;
     }
 
-    /// <summary>Somewhere near that the player cannot see.</summary>
+    /// <summary>Somewhere near that no player can see.</summary>
     private static bool FindPlace(Player me, out Vector3 place)
     {
         // The player may stand on something that the enemies cannot walk on, and then no way would lead there.
         var goal = NavMesh.SamplePosition(me.Position, out var floor, 3, NavMesh.AllAreas) ? floor.position : me.Position;
         var path = new NavMeshPath();
+        var players = Team.Others.Append(Singleton<GameWorld>.Instance.MainPlayer).ToList();
+        var solid = LayerMask.GetMask("HighPolyCollider", "LowPolyCollider", "Terrain");
         for (var i = 0; i < 15; i++)
         {
             var angle = UnityEngine.Random.Range(0f, 2 * Mathf.PI);
             var spot = me.Position + new Vector3(Mathf.Cos(angle), 0, Mathf.Sin(angle)) * UnityEngine.Random.Range(25f, 40f);
             if (NavMesh.SamplePosition(spot, out var ground, 6, NavMesh.AllAreas)
-                && Vector3.Distance(ground.position, me.Position) > 20
+                && players.TrueForAll(player => Vector3.Distance(ground.position, player.Position) > 20
+                    && Physics.Linecast(player.Position + Vector3.up * 1.6f, ground.position + Vector3.up * 1.5f, solid))
                 && !Yards.IsClosed(ground.position)
-                && Physics.Linecast(me.Position + Vector3.up * 1.6f, ground.position + Vector3.up * 1.5f, LayerMask.GetMask("HighPolyCollider", "LowPolyCollider", "Terrain"))
                 && NavMesh.CalculatePath(ground.position, goal, NavMesh.AllAreas, path)
                 && path.status == NavMeshPathStatus.PathComplete)
             {

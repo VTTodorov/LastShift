@@ -1,22 +1,24 @@
 <Project DefaultTargets="Pack">
   <!-- dotnet msbuild LastShift.proj -p:SPTPath="C:\SPT" -->
   <PropertyGroup>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <SPTPath Condition="'$(SPTPath)' == ''">C:\SPT</SPTPath>
+    <!-- Where Fika.Core.dll is. Only needed for building. -->
+    <FikaPath Condition="'$(FikaPath)' == ''">$(SPTPath)\BepInEx\plugins\Fika</FikaPath>
     <ModFolder>VTTodorov-LastShift</ModFolder>
     <Package>$(MSBuildProjectDirectory)\obj\package</Package>
     <Zip>$(MSBuildProjectDirectory)\release\$(ModFolder)-$(Version).zip</Zip>
   </PropertyGroup>
 
   <ItemGroup>
-    <Part Include="Client\LastShift.csproj;Server\LastShiftServer.csproj" />
+    <Part Include="Client\LastShift.csproj;Server\LastShiftServer.csproj;Fika\LastShift.Fika.csproj" />
   </ItemGroup>
 
   <Target Name="Pack">
-    <MSBuild Projects="@(Part)" Targets="Restore" Properties="Configuration=Release;SPTPath=$(SPTPath);Step=Restore" />
-    <MSBuild Projects="@(Part)" Targets="Rebuild" Properties="Configuration=Release;SPTPath=$(SPTPath)" />
+    <MSBuild Projects="@(Part)" Targets="Restore" Properties="Configuration=Release;SPTPath=$(SPTPath);FikaPath=$(FikaPath);Step=Restore" />
+    <MSBuild Projects="@(Part)" Targets="Rebuild" Properties="Configuration=Release;SPTPath=$(SPTPath);FikaPath=$(FikaPath)" />
     <RemoveDir Directories="$(Package)" />
-    <Copy SourceFiles="Client\bin\Release\LastShift.dll;LICENSE;README.md" DestinationFolder="$(Package)\BepInEx\plugins\$(ModFolder)" />
+    <Copy SourceFiles="Client\bin\Release\LastShift.dll;Fika\bin\Release\LastShift.Fika.dll;LICENSE;README.md" DestinationFolder="$(Package)\BepInEx\plugins\$(ModFolder)" />
     <Copy SourceFiles="Server\bin\Release\LastShiftServer.dll" DestinationFolder="$(Package)\SPT_Runtime\user\mods\$(ModFolder)" />
     <MakeDir Directories="release" />
     <ZipDirectory SourceDirectory="$(Package)" DestinationFile="$(Zip)" Overwrite="true" />

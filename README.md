@@ -49,6 +49,23 @@ Your heals are refilled and improved after every wave, and they are always on th
 
 When you go down, hold **1** to restart or **2** to give up. Once you have won, **3** lets you change the level.
 
+## Together, with Fika
+
+You don't need Fika, but if you have it, you can play a run with friends. Everyone needs the same version of this mod, and so does the server.
+
+1. The host chooses **Last Shift** and hosts the raid. The others join it as usual.
+2. The host picks the level. Then everyone picks their own cards and has their own perks, heals, score and pay.
+3. The next wave comes once everyone has picked.
+
+What is different in a team:
+
+- Waves get half as many enemies again for every teammate. There are not more bosses.
+- If you go down, a teammate can get you up by standing next to you for 5 seconds. Otherwise you are back after the wave.
+- The run is over when everyone is down. The host decides whether to restart, change the level or leave.
+- You join the host's level, even if it is higher than your own. Winning there opens your next level.
+
+Headless hosts are not supported.
+
 ## Levels
 
 Winning opens the next level. You choose the level before a run, and every level keeps the rules of those before it. Each one adds 10% to your points.
@@ -108,7 +125,7 @@ The money comes in a message from the Shift Foreman, apart from your quest rewar
 - A raid lasts up to 4 hours, so there is time for many runs.
 - Closing the game in the middle of a run pays nothing.
 - Normal Factory raids stay as they are.
-- Made for single player. It does not work with Fika.
+- Works alone, and together with [Fika](https://github.com/project-fika). See below.
 - Mods that change enemy spawns on Factory may get in the way.
 
 ## Reporting a problem
@@ -122,6 +139,8 @@ You need the .NET 10 SDK and an SPT 5.0.1 installation that has been started at 
 ```
 dotnet msbuild LastShift.proj -p:SPTPath="C:\SPT"
 ```
+
+The part for co-op also needs Fika 3.0.0. If it is not in that installation, add `-p:FikaPath="<folder with Fika.Core.dll>"`.
 
 This writes the zip to `release/`. To test the rules for score and perks:
 

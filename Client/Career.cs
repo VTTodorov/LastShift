@@ -14,7 +14,10 @@ internal static class Career
 
     private static Progress Current => _progress ??= Load();
 
-    public static int Level => Current.Level;
+    private static int? _hostLevel;
+
+    /// <summary>The host's, in a team.</summary>
+    public static int Level => _hostLevel ?? Current.Level;
     public static int Open => Current.Open;
 
     /// <summary>What was unlocked in this run, for the end screen.</summary>
@@ -43,6 +46,12 @@ internal static class Career
     public static string Describe(int most)
     {
         return Current.Describe(most);
+    }
+
+    /// <summary>For the runs of somebody else. Nothing to go back to the player's own.</summary>
+    public static void Follow(int? level)
+    {
+        _hostLevel = level;
     }
 
     /// <summary>Only between two runs.</summary>

@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using EFT.Animations.NewRecoil;
 using System.Reflection;
 using BepInEx;
@@ -20,10 +21,13 @@ using UnityEngine;
 namespace LastShift;
 
 /// <summary>A run on Factory: waves of enemies, and one of three cards to pick between them.</summary>
-[BepInPlugin("com.vttodorov.lastshift", "VTTodorov-LastShift", "1.2.0")]
+[BepInPlugin("com.vttodorov.lastshift", "VTTodorov-LastShift", "1.3.0")]
 [BepInDependency("com.sptushonka.core", "~5.0.0")]
+[BepInDependency(FikaId, BepInDependency.DependencyFlags.SoftDependency)]
 public class LastShiftPlugin : BasePlugin
 {
+    private const string FikaId = "com.fika.core";
+
     private static ConfigEntry<bool> _detailed;
 
     internal static ManualLogSource LogSource { get; private set; }
@@ -63,6 +67,27 @@ public class LastShiftPlugin : BasePlugin
         new UnloadWaitPatch().Enable();
         new QuickKeyPatch().Enable();
         ModulePatch.Summarise("Last Shift");
+        ConnectToFika();
+    }
+
+    /// <summary>In a file of its own, because without Fika it could not even be loaded.</summary>
+    private static void ConnectToFika()
+    {
+        if (!IL2CPPChainloader.Instance.Plugins.ContainsKey(FikaId))
+        {
+            return;
+        }
+
+        try
+        {
+            var file = Path.Combine(Path.GetDirectoryName(typeof(LastShiftPlugin).Assembly.Location) ?? ".", "LastShift.Fika.dll");
+            Assembly.LoadFrom(file).GetType("LastShift.Fika.Link", true).GetMethod("Start").Invoke(null, null);
+        }
+        catch (Exception exception)
+        {
+            Team.IsBroken = true;
+            LogSource.LogError($"Last Shift cannot work together with Fika, so there are no runs. {exception}");
+        }
     }
 }
 
@@ -106,7 +131,7 @@ public class FramePatch : ModulePatch
 public class RaidCreatedPatch : ModulePatch
 {
     // Factory's own 20 minutes are too short for ten waves, and there can be several runs in one raid.
-    private const int Minutes = 240;
+    public const int Minutes = 240;
 
     protected override MethodBase GetTargetMethod()
     {

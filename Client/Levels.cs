@@ -70,6 +70,10 @@ public static class WavePlan
 {
     public const int Final = 10;
     private const int BossEvery = 5;
+    private const double MorePerTeammate = 0.5;
+
+    // The game gets slow with more.
+    private const int MostOfAKind = 20;
 
     public static bool IsBossWave(int wave)
     {
@@ -116,5 +120,13 @@ public static class WavePlan
         }
 
         return wave;
+    }
+
+    /// <summary>Half as many again for every teammate. The bosses stay as they are, everyone shoots at them.</summary>
+    public static List<(string Role, int Count)> ForTeam(List<(string Role, int Count)> wave, int players)
+    {
+        return wave.ConvertAll(part => part.Role.StartsWith("boss") || players <= 1
+            ? part
+            : (part.Role, Math.Max(part.Count, Math.Min((int)Math.Ceiling(part.Count * (1 + MorePerTeammate * (players - 1))), MostOfAKind))));
     }
 }

@@ -72,6 +72,21 @@ internal static class Menu
     public static void RaidStarts()
     {
         var run = MapEntry.TakeChoice() || _wanted;
+        if (Team.IsGuest)
+        {
+            // Whoever joins a run is in it, wherever they clicked. And whoever chose one is always protected, whatever the host plays.
+            run = Team.JoinsRun(run);
+            LastShiftPlugin.Detail(run ? "Joining as a guest of a run, or protected anyway." : "The host's raid is not a run.");
+            return;
+        }
+
+        if (run && Team.IsBroken)
+        {
+            // Without the link nobody would take the player's own gear off.
+            LastShiftPlugin.LogSource.LogError("This is a normal raid, because Last Shift could not connect to Fika.");
+            run = false;
+        }
+
         RequestHandler.GetJson(run ? "/lastshift/on" : "/lastshift/off");
         LastShiftPlugin.Detail(run ? "Asked the server for a run." : "This raid is not a run.");
     }

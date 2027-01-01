@@ -25,13 +25,25 @@ internal static class Run
     private const string Orange = "E0A040";
     private const string Red = "E06060";
     private const float SecondsBeforeRestart = 1;
+    private const float SecondsToJoin = 20;
+    private const float SecondsBetweenHandsChecks = 0.5f;
+
+    // The others leave first, or they would be thrown out.
+    private const float SecondsToLeave = 1.5f;
+    private const float MostSecondsToLeave = 12;
 
     private enum Phase
     {
         Off,
         Waiting,
+
+        // In somebody else's run, until they say how it stands.
+        Joining,
         Level,
         Choosing,
+
+        // Done, but not everyone in the team is.
+        Picked,
         Breather,
         Fighting,
         Victory,
@@ -50,9 +62,22 @@ internal static class Run
     private static bool _won;
     private static bool _reviving;
     private static int _level;
+
+    // For a team. The first run is 1.
+    private static int _run;
+    private static int _ready = -1;
+    private static bool _lying;
+    private static bool _mustLieDown;
+    private static float _nextHandsCheck;
+    private static bool _leaving;
+    private static bool _survived;
+    private static float _leaveFrom;
     private static (string Title, string Text)? _downScore;
 
-    public static bool IsOn => _phase is Phase.Level or Phase.Choosing or Phase.Breather or Phase.Fighting or Phase.Victory;
+    public static bool IsOn => _phase is Phase.Level or Phase.Choosing or Phase.Picked or Phase.Breather or Phase.Fighting or Phase.Victory;
+
+    /// <summary>Down, while the rest of the team goes on.</summary>
+    public static bool IsLying => _lying || _phase == Phase.Down;
 
     /// <summary>From before the player is there until the raid is gone.</summary>
     public static bool OwnsRaid => _phase != Phase.Off;
@@ -98,8 +123,28 @@ internal static class Run
             return;
         }
 
+        if (Team.InRaid)
+        {
+            TeamGear.Tick(me);
+            TellTeam();
+        }
+
         if (_phase == Phase.Over)
         {
+            if (_leaving && Time.time >= _leaveFrom && (Team.IsGuest || !Team.HasConnections || Time.time >= _leaveFrom + MostSecondsToLeave))
+            {
+                _leaving = false;
+                Team.Stop(_survived);
+            }
+
+            return;
+        }
+
+        if (_phase == Phase.Joining)
+        {
+            Hud.ShowTitle("JOINING THE SHIFT", Team.State != null ? "The host is choosing the level"
+                : Time.time < _until ? "" : "The host is not playing Last Shift. Your own gear is safe, and nothing that happens here counts.");
+            Follow(me);
             return;
         }
 
@@ -124,6 +169,11 @@ internal static class Run
             Scoring.Say("<color=#E0A040>SECOND LIFE</color>");
         }
 
+        if (_lying)
+        {
+            TickLying(me);
+        }
+
         if (me.HealthController?.IsAlive != true)
         {
             _phase = Phase.Over;
@@ -137,7 +187,11 @@ internal static class Run
 
         Yards.Tick(me);
         Gear.Tick(me);
-        HealKeys.Tick(me);
+        if (!_lying)
+        {
+            HealKeys.Tick(me);
+        }
+
         Body.Tick(me);
         Perks.Tick(me);
         Loot.Tick(me);
@@ -154,16 +208,28 @@ internal static class Run
             case Phase.Choosing:
                 TickChoice();
                 break;
+            case Phase.Picked:
+                TickPicked();
+                break;
             case Phase.Breather:
                 Hud.ShowTitle($"WAVE {_wave + 1}{(_wave + 1 == WavePlan.Final ? "  -  THE LAST ONE" : WavePlan.IsBossWave(_wave + 1) ? "  -  BOSS" : "")}", $"in {Math.Ceiling(_until - Time.time):0}");
-                if (Time.time >= _until)
+                if (Time.time >= _until && !Team.IsGuest)
                 {
                     StartWave();
                 }
 
                 break;
             case Phase.Fighting:
-                var over = Enemies.Tick();
+                var over = false;
+                if (Team.IsGuest)
+                {
+                    Enemies.Watch();
+                }
+                else
+                {
+                    over = Enemies.Tick();
+                }
+
                 Perks.Killed(me, Enemies.NewDeaths);
                 Loot.DropFrom(Enemies.NewDeaths, _wave);
                 Scoring.Fight(me, Enemies.NewDeaths);
@@ -171,6 +237,13 @@ internal static class Run
                 if (over)
                 {
                     FinishWave();
+                }
+                else if (_lying)
+                {
+                    if (!Team.IsGuest && Team.OthersDown(_run))
+                    {
+                        AllDown();
+                    }
                 }
                 else
                 {
@@ -181,18 +254,213 @@ internal static class Run
 
                 break;
         }
+
+        // After the last deaths of a wave were counted.
+        if (Team.IsGuest)
+        {
+            Follow(me);
+        }
+    }
+
+    private static void TellTeam()
+    {
+        Team.Tell(new MemberStatus(_run, _ready, IsLying, Perks.Has(Perk.Overtime), Perks.Has(Perk.Hunted)));
+        TeamPhase? phase = _phase switch
+        {
+            Phase.Level => TeamPhase.Level,
+            Phase.Choosing or Phase.Picked => TeamPhase.Choosing,
+            Phase.Breather => TeamPhase.Breather,
+            Phase.Fighting => TeamPhase.Fighting,
+            Phase.Victory => TeamPhase.Victory,
+            Phase.Down => TeamPhase.Down,
+            Phase.Over => TeamPhase.Leaving,
+            _ => null
+        };
+        if (phase != null)
+        {
+            Team.Tell(new TeamState(_run, phase.Value, _wave, Career.Level, Math.Max(0, _until - Time.time), Enemies.Left, _survived));
+        }
+    }
+
+    /// <summary>Does what the host's run has done since the last look, one step at a time.</summary>
+    private static void Follow(Player me)
+    {
+        var state = Team.State;
+        if (state == null || _phase == Phase.Over)
+        {
+            return;
+        }
+
+        switch (state.Phase)
+        {
+            case TeamPhase.Leaving:
+                Leave(state.Survived);
+                return;
+            case TeamPhase.Level:
+                return;
+            case TeamPhase.Down:
+                if (state.Run == _run && _phase != Phase.Down)
+                {
+                    AllDown();
+                }
+
+                return;
+        }
+
+        if (state.Run != _run)
+        {
+            JoinRun(me, state);
+        }
+        else if (_phase == Phase.Fighting && (state.Phase != TeamPhase.Fighting || _wave < state.Wave))
+        {
+            FinishWave();
+        }
+        else if (_phase == Phase.Victory && state.Phase != TeamPhase.Victory)
+        {
+            Hud.HideCards();
+            _mustRelease = true;
+            Choose(Cards.Offer(_wave));
+        }
+        else if (_phase == Phase.Choosing && state.Phase is TeamPhase.Breather or TeamPhase.Fighting)
+        {
+            TakeAny();
+        }
+        else if (_phase == Phase.Picked && state.Phase == TeamPhase.Breather)
+        {
+            StartBreather(state.Seconds);
+        }
+        else if (_phase is Phase.Picked or Phase.Breather && state.Phase == TeamPhase.Fighting)
+        {
+            _wave = state.Wave - 1;
+            StartWave();
+        }
+    }
+
+    private static void JoinRun(Player me, TeamState state)
+    {
+        if (_run != 0)
+        {
+            FinishScore(_won);
+            CleanUp(me);
+        }
+        else
+        {
+            Perks.Unprotect();
+        }
+
+        // Whoever died before is not for this player.
+        Team.TakeDeaths();
+        _run = state.Run;
+        _wave = state.Phase == TeamPhase.Fighting ? state.Wave - 1 : state.Wave;
+        _mustRelease = true;
+        Career.Follow(state.Level);
+        StartRun();
+    }
+
+    /// <summary>The first look after the blow that brought the player down, and every one until they are up again.</summary>
+    private static void TickLying(Player me)
+    {
+        if (_mustLieDown)
+        {
+            // Not at the blow itself, because the game was still in the middle of it.
+            _mustLieDown = false;
+            Perks.Protect();
+            Camping.Reset();
+            SetLying(me, true);
+            _nextHandsCheck = Time.time + SecondsBetweenHandsChecks;
+        }
+        else if (Time.time >= _nextHandsCheck)
+        {
+            // The weapon keys and the one for standing up still work.
+            _nextHandsCheck = Time.time + SecondsBetweenHandsChecks;
+            me.MovementContext.IsInPronePose = true;
+            if (me.HandsController?.Item != null)
+            {
+                me.SetEmptyHands(null);
+            }
+        }
+
+        var help = Team.Help(me);
+        if (help >= 1)
+        {
+            GetUp(me);
+            Scoring.Say("<color=#7CC47C>Back on your feet</color>");
+            return;
+        }
+
+        Hud.ShowWarning($"<color=#FF5050><b>YOU ARE DOWN</b></color>\n{(help > 0 ? $"A teammate is getting you up: {help * 100:0}%" : "A teammate can get you up by standing next to you. Otherwise you are back after this wave.")}");
+    }
+
+    private static void GetUp(Player me)
+    {
+        if (!_lying)
+        {
+            return;
+        }
+
+        _lying = false;
+        if (_mustLieDown)
+        {
+            _mustLieDown = false;
+        }
+        else
+        {
+            SetLying(me, false);
+        }
+
+        Hud.ShowWarning("");
+        Killer.Reset();
+        Perks.Revive();
+        LastShiftPlugin.LogSource.LogInfo("Up again.");
+    }
+
+    private static void SetLying(Player me, bool lying)
+    {
+        var body = me.CharacterController?.TryCast<SimpleCharacterController>();
+        if (body != null)
+        {
+            body.IsMoveIgnored = lying;
+        }
+
+        me.MovementContext.IsAxesIgnored = lying;
+        if (lying)
+        {
+            me.MovementContext.IsInPronePose = true;
+            me.TrySaveLastItemInHands();
+            me.SetEmptyHands(null);
+        }
+        else
+        {
+            me.MovementContext.IsInPronePose = false;
+            me.TrySetLastEquippedWeapon();
+        }
+    }
+
+    /// <summary>Nobody is left to get anyone up.</summary>
+    private static void AllDown()
+    {
+        LastShiftPlugin.LogSource.LogInfo($"Everyone is down in wave {_wave}.");
+        if (_lying && !_mustLieDown)
+        {
+            SetLying(Singleton<GameWorld>.Instance.MainPlayer, false);
+        }
+
+        _lying = _mustLieDown = false;
+        Hud.ShowWarning("");
+        _phase = Phase.Down;
+        _downHandled = false;
     }
 
     /// <summary>The player does not really die during a run, so that there can be another one right away.</summary>
     /// <returns>Whether the player lives on.</returns>
     public static bool CatchDeath(Player player, EDamageType type)
     {
-        if (player?.IsYourPlayer != true || (!IsOn && _phase != Phase.Down))
+        if (player?.IsYourPlayer != true || (!IsOn && _phase is not (Phase.Down or Phase.Joining)))
         {
             return false;
         }
 
-        if (_reviving)
+        if (_reviving || _lying || _phase == Phase.Joining)
         {
             return true;
         }
@@ -201,6 +469,23 @@ internal static class Run
         {
             LastShiftPlugin.LogSource.LogInfo($"Second life used in wave {_wave}.");
             _reviving = true;
+            return true;
+        }
+
+        if (_phase != Phase.Down && Team.IsShared)
+        {
+            LastShiftPlugin.LogSource.LogInfo($"Down in wave {_wave}, the team goes on.");
+            if (_phase == Phase.Fighting)
+            {
+                Killer.Remember(player, type);
+                _lying = _mustLieDown = true;
+            }
+            else
+            {
+                // Between two waves there is nothing to lose.
+                _reviving = true;
+            }
+
             return true;
         }
 
@@ -218,7 +503,13 @@ internal static class Run
     private static void Begin()
     {
         Yards.Close();
-        if (Career.Open > 0)
+        if (Team.IsGuest)
+        {
+            _phase = Phase.Joining;
+            _until = Time.time + SecondsToJoin;
+            Perks.Protect();
+        }
+        else if (Career.Open > 0)
         {
             ChooseLevel();
         }
@@ -239,6 +530,12 @@ internal static class Run
     private static void StartRun()
     {
         LastShiftPlugin.LogSource.LogInfo($"New run, level {Career.Level}.");
+        _ready = -1;
+        if (!Team.IsGuest)
+        {
+            _run++;
+        }
+
         _won = false;
         Scoring.Start();
         if (Career.Has(Rule.Fragile))
@@ -293,6 +590,12 @@ internal static class Run
     /// <summary>After the last planned wave. The player has all the time in the world.</summary>
     private static void TickVictory(Player me)
     {
+        if (Team.IsGuest)
+        {
+            Hud.ShowTitle("YOU WON THE SHIFT", $"{Levels.Name(Career.Level)} beaten\n{Career.News}\nThe host decides how it goes on");
+            return;
+        }
+
         var level = Career.Level;
         var next = Math.Min(level + 1, Levels.Highest);
         var cards = new List<Card>
@@ -326,7 +629,7 @@ internal static class Run
         }
         else
         {
-            Leave();
+            Leave(true);
         }
     }
 
@@ -352,7 +655,14 @@ internal static class Run
         }
 
         Hud.Dim(true);
-        Hud.ShowTitle($"YOU WENT DOWN IN WAVE {_wave}", _downScore == null ? "" : $"{_downScore?.Title}\n{_downScore?.Text}{(Career.News.Length > 0 ? "\n" : "")}{Career.News}");
+        Hud.ShowTitle($"YOU WENT DOWN IN WAVE {_wave}", _downScore == null ? "" : $"{_downScore?.Title}\n{_downScore?.Text}{(Career.News.Length > 0 ? "\n" : "")}{Career.News}{(Team.IsGuest ? "\nThe host decides how it goes on" : "")}");
+        if (Team.IsGuest)
+        {
+            Hud.ShowKiller(Killer.Text);
+            Follow(me);
+            return;
+        }
+
         var cards = new List<Card>
         {
             new("AGAIN", Green, "Restart", $"A new run right here, without loading the map again.{(Career.Open > 0 ? $"\n\n{Levels.Name(Career.Level)}" : "")}", new()),
@@ -379,6 +689,11 @@ internal static class Run
         {
             Restart(me, option != RestartOption);
         }
+        else if (Team.InRaid)
+        {
+            LastShiftPlugin.LogSource.LogInfo("Gave up.");
+            Leave(false);
+        }
         else
         {
             LastShiftPlugin.LogSource.LogInfo("Gave up.");
@@ -390,6 +705,24 @@ internal static class Run
     private static void Restart(Player me, bool chooseLevel)
     {
         LastShiftPlugin.LogSource.LogInfo("Starting over.");
+        CleanUp(me);
+        if (chooseLevel)
+        {
+            ChooseLevel();
+        }
+        else
+        {
+            StartRun();
+        }
+    }
+
+    /// <summary>What the last run left behind, when there is another one in the same raid.</summary>
+    private static void CleanUp(Player me)
+    {
+        GetUp(me);
+        Hud.Dim(false);
+        Hud.HideCards();
+        Hud.ShowKiller("");
         _mustRelease = true;
         _wave = 0;
         TellServer(0);
@@ -403,14 +736,6 @@ internal static class Run
         Heals.Reset();
         HealKeys.Reset();
         Gear.StartOver(me);
-        if (chooseLevel)
-        {
-            ChooseLevel();
-        }
-        else
-        {
-            StartRun();
-        }
     }
 
     /// <summary>Also counts how long it is held.</summary>
@@ -455,7 +780,7 @@ internal static class Run
         var marks = new List<(Vector2, string)>();
         if (camera != null)
         {
-            foreach (var (where, text) in Spotter.Marks(me).Concat(Loot.Marks()))
+            foreach (var (where, text) in Spotter.Marks(me).Concat(Loot.Marks()).Concat(Team.Marks(me)))
             {
                 var place = camera.WorldToViewportPoint(where);
                 if (place.z > 0)
@@ -475,9 +800,20 @@ internal static class Run
         Loot.ClearBodies();
         Spotter.Reset();
         var pmc = Singleton<GameWorld>.Instance.MainPlayer.Side == EPlayerSide.Usec ? "pmcBEAR" : "pmcUSEC";
-        var wave = WavePlan.Build(_wave, pmc, Career.Level, Perks.Has(Perk.Overtime), Perks.Has(Perk.Hunted));
-        LastShiftPlugin.LogSource.LogInfo($"Wave {_wave}: {string.Join(", ", wave)}.");
-        Enemies.Send(wave);
+        if (Team.IsGuest)
+        {
+            LastShiftPlugin.LogSource.LogInfo($"Wave {_wave}, run by the host.");
+            Enemies.WatchWave();
+        }
+        else
+        {
+            var overtime = Perks.Has(Perk.Overtime) || Team.OthersHave(_run, member => member.Overtime);
+            var hunted = Perks.Has(Perk.Hunted) || Team.OthersHave(_run, member => member.Hunted);
+            var wave = WavePlan.ForTeam(WavePlan.Build(_wave, pmc, Career.Level, overtime, hunted), Team.Size);
+            LastShiftPlugin.LogSource.LogInfo($"Wave {_wave} for {Team.Size}: {string.Join(", ", wave)}.");
+            Enemies.Send(wave);
+        }
+
         Perks.Heal();
         Scoring.WaveStarts(Singleton<GameWorld>.Instance.MainPlayer);
     }
@@ -485,6 +821,7 @@ internal static class Run
     private static void FinishWave()
     {
         LastShiftPlugin.Detail($"Wave {_wave} is over.");
+        GetUp(Singleton<GameWorld>.Instance.MainPlayer);
         Spotter.Reset();
         Camping.Reset();
         Scoring.WaveCleared(_wave);
@@ -525,13 +862,14 @@ internal static class Run
 
     private static void TickChoice()
     {
-        var mayLeave = _wave > 0 && WavePlan.IsBossWave(_wave);
+        var noHurry = _wave > 0 && WavePlan.IsBossWave(_wave);
+        var mayLeave = noHurry && !Team.IsGuest;
         var title = _wave == 0 ? "PICK YOUR FIRST GUN" : $"WAVE {_wave} CLEARED";
-        var hint = mayLeave ? "Pick a card and go on, or hold 0 to leave with double pay" : $"Pick a card  -  {Math.Ceiling(_until - Time.time):0}";
+        var hint = mayLeave ? "Pick a card and go on, or hold 0 to leave with double pay" : noHurry ? "Pick a card" : $"Pick a card  -  {Math.Ceiling(_until - Time.time):0}";
         Hud.ShowTitle(title, $"{hint}  -  Heals on 4, 5, 6: {Heals.Text}");
 
-        // Someone who may leave can think about it for as long as they want.
-        if (mayLeave)
+        // Someone who may leave can think about it for as long as they want, and the others with them.
+        if (noHurry)
         {
             _until = Time.time + SecondsToChoose;
         }
@@ -543,7 +881,7 @@ internal static class Run
         {
             if (option == LeaveOption)
             {
-                Leave();
+                Leave(true);
                 return;
             }
 
@@ -554,38 +892,80 @@ internal static class Run
         }
         else if (Time.time >= _until)
         {
-            Take(_cards[UnityEngine.Random.Range(0, _cards.Count)]);
+            TakeAny();
         }
+    }
+
+    private static void TakeAny()
+    {
+        Take(_cards[UnityEngine.Random.Range(0, _cards.Count)]);
+    }
+
+    private static void TickPicked()
+    {
+        Hud.ShowTitle("WAITING FOR YOUR TEAM", Team.ReadyText(_run, _wave));
+        if (!Team.IsGuest && (Time.time >= _until || Team.AllReady(_run, _wave)))
+        {
+            StartBreather(SecondsBeforeWave);
+        }
+    }
+
+    private static void StartBreather(float seconds)
+    {
+        _phase = Phase.Breather;
+        _until = Time.time + seconds;
     }
 
     private static void Take(Card card)
     {
         LastShiftPlugin.Detail($"Picked: {card.Name}.");
         Hud.HideCards();
-        _phase = Phase.Breather;
-        _until = Time.time + SecondsBeforeWave;
+        _ready = _wave;
+        if (Team.IsShared)
+        {
+            _phase = Phase.Picked;
+        }
+        else
+        {
+            StartBreather(SecondsBeforeWave);
+        }
+
         Gear.Give(card.Items);
         card.Taken?.Invoke();
         Cards.Remember(card);
     }
 
-    private static void Leave()
+    private static void Leave(bool survived)
     {
         var me = Singleton<GameWorld>.Instance.MainPlayer;
+        _phase = Phase.Over;
+        Hud.HideCards();
+        Hud.Dim(false);
+        Hud.ShowKiller("");
+        GetUp(me);
+        var score = FinishScore(survived);
+        if (_won && !Team.IsGuest)
+        {
+            Career.Choose(Career.Level + 1);
+        }
+
+        if (Team.InRaid)
+        {
+            Perks.Protect();
+            Hud.ShowTitle(score?.Title ?? (survived ? "SHIFT DONE" : "YOUR SHIFT IS OVER"), $"{score?.Text}\n{Career.News}");
+            LastShiftPlugin.LogSource.LogInfo($"Leaving after wave {_wave} with the team.");
+            _survived = survived;
+            _leaving = true;
+            _leaveFrom = Time.time + SecondsToLeave;
+            return;
+        }
+
         var game = Singleton<AbstractGame>.Instance.TryCast<LocalGame>();
         string exit = null;
         foreach (var point in ExfiltrationController.Instance.EligiblePoints(me.Profile))
         {
             exit = point.Settings.Name;
             break;
-        }
-
-        _phase = Phase.Over;
-        Hud.HideCards();
-        var score = FinishScore(true);
-        if (_won)
-        {
-            Career.Choose(Career.Level + 1);
         }
 
         Hud.ShowTitle(score?.Title ?? "SHIFT DONE", $"You survived {_wave} waves.\n{score?.Text}\n{Career.News}");
@@ -616,7 +996,11 @@ internal static class Run
 
         Yards.Open();
         _phase = Phase.Off;
-        _reviving = _won = false;
+        _reviving = _won = _lying = _mustLieDown = _leaving = _survived = false;
+        _run = 0;
+        _ready = -1;
+        Career.Follow(null);
+        Team.Reset();
         _wave = 0;
         _cards = new();
         Enemies.Reset();

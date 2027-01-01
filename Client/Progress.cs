@@ -75,7 +75,8 @@ public sealed class Progress
             return false;
         }
 
-        Open = level + 1;
+        // A teammate can have brought them to a level far above their own.
+        Open++;
         return true;
     }
 

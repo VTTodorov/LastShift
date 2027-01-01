@@ -159,6 +159,7 @@ internal static class Heals
         {
             kit.HpResource = kit.MaxHpResource;
             item.RaiseRefreshEvent();
+            TeamGear.Touch(item);
         }
     }
 }
