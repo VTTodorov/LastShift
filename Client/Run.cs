@@ -472,6 +472,8 @@ internal static class Run
     {
         _wave++;
         _phase = Phase.Fighting;
+        // First, because the gore mod still has to find its bodies.
+        Stains.Clear();
         Loot.ClearBodies();
         Spotter.Reset();
         var pmc = Singleton<GameWorld>.Instance.MainPlayer.Side == EPlayerSide.Usec ? "pmcBEAR" : "pmcUSEC";

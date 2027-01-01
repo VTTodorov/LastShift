@@ -101,7 +101,7 @@ The money comes in a message from the Shift Foreman, apart from your quest rewar
 - You don't get hungry or thirsty.
 - The two outside areas, the south yard and the loading area at Gate_o, are closed.
 - Your inventory lists the perks you have and what they do.
-- Bodies and their guns disappear when the next wave starts, which keeps long runs smooth.
+- Bodies, their guns, blood and bullet holes disappear when the next wave starts, which keeps long runs smooth. This includes the blood and gore from Atsuko's Dynamic Brutal Blood & Gore.
 - The end screen says who or what killed you.
 - An enemy that gets stuck for 30 seconds is moved to another spot near you.
 - If you see no enemy for a minute, all of them are marked through the walls until you see one.
