@@ -1,78 +1,73 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
 using EFT.InventoryLogic;
-using SPTushonka.Reflection.Il2Cpp;
 
 namespace LastShift;
 
-/// <summary>Sights for the builds that have none at all, not even iron ones.</summary>
+/// <summary>Puts the sight on a gun that the player chose for it.</summary>
 internal static class Sights
 {
-    // EOTech XPS3-0, and a SpecterDR that switches between 1x and 4x.
-    private const string RedDot = "58491f3324597764bc48fa02";
-    private const string Scope = "57ac965c24597706be5f975c";
-    private const string M700Rail = "5cde7b43d7f00c000d36b93e";
+    private const int MostChoices = 4;
 
-    // The build, and what goes on it, in this order.
-    private static readonly Dictionary<string, string[]> Missing = new()
+    /// <summary>Nothing in the list means the gun as it comes.</summary>
+    public static List<SightOption> ChoicesFor(Gun gun)
     {
-        // STM-9
-        ["60479c3f420fac5ebc199f86"] = new[] { RedDot },
-        // ADAR 2-15
-        ["5c10fcb186f774533e5529ab"] = new[] { RedDot },
-        // VPO-215
-        ["5e0359bd86f7746b243db876"] = new[] { RedDot },
-        // MDR 5.56
-        ["5c98bd7386f7740cfb15654e"] = new[] { RedDot },
-        // M4A1 LVOA
-        ["5bbf1c5a88a45017bb03d7aa"] = new[] { RedDot },
-        // M700
-        ["5c0c1d6586f7743e5335d264"] = new[] { M700Rail, Scope },
-        // AXMC .338
-        ["62973e474bb5ab23071c2a70"] = new[] { Scope }
-    };
+        var choices = SightList.All.Where(option => option.Preset == gun.Preset).ToList();
 
-    public static void AddTo(Item weapon, Gun gun)
+        // Those without a sight of their own still have their iron sights.
+        if (choices.Count is > 0 and < MostChoices && choices.All(option => option.Parts.Length > 0))
+        {
+            choices.Add(null);
+        }
+
+        return choices;
+    }
+
+    public static void Put(Item weapon, SightOption option)
     {
-        if (!Missing.TryGetValue(gun.Preset, out var parts))
+        if (option == null || option.Parts.Length == 0)
         {
             return;
         }
 
-        foreach (var id in parts)
+        foreach (var place in option.Remove.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            At(weapon, place)?.RemoveItemWithoutRestrictions();
+        }
+
+        var slot = At(weapon, option.Place);
+        foreach (var id in option.Parts)
         {
             var part = Gear.Create(id);
-            var slot = FreeSlot(weapon, part);
-            if (slot == null)
+            if (slot == null || slot.ContainedItem != null || !slot.CheckCompatibility(part))
             {
-                LastShiftPlugin.LogSource.LogWarning($"No place for the sight {id} on {gun.Name}.");
+                LastShiftPlugin.LogSource.LogWarning($"No place for {id} at {option.Place} of {option.Preset}.");
                 return;
             }
 
             slot.AddWithoutRestrictions(part);
+            slot = id == option.Parts[^1] ? null : TopOf(part, option.Parts[Array.IndexOf(option.Parts, id) + 1]);
         }
-
-        LastShiftPlugin.Detail($"Put a sight on {gun.Name}.");
     }
 
-    private static Slot FreeSlot(Item weapon, Item part)
+    /// <summary>Where the next part goes on a mount.</summary>
+    private static Slot TopOf(Item mount, string next)
     {
-        foreach (var item in weapon.GetAllItems().ToManagedList())
-        {
-            var holder = item.TryCast<CompoundItem>();
-            if (holder == null)
-            {
-                continue;
-            }
+        var part = Gear.Create(next);
+        return mount.TryCast<CompoundItem>()?.Slots.FirstOrDefault(slot => slot.ID.Contains("scope") && slot.ContainedItem == null && slot.CheckCompatibility(part));
+    }
 
-            foreach (var slot in holder.Slots)
-            {
-                if (slot.ContainedItem == null && slot.CheckCompatibility(part))
-                {
-                    return slot;
-                }
-            }
+    private static Slot At(Item weapon, string place)
+    {
+        Slot found = null;
+        var holder = weapon;
+        foreach (var name in place.Split('/'))
+        {
+            found = holder?.TryCast<CompoundItem>()?.Slots.FirstOrDefault(slot => slot.ID == name);
+            holder = found?.ContainedItem;
         }
 
-        return null;
+        return found;
     }
 }

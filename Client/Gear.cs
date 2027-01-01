@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Comfort.Common;
 using Diz.Jobs;
 using EFT;
@@ -11,13 +12,15 @@ namespace LastShift;
 
 /// <param name="Slots">Where it is worn, or nothing for something that is carried.</param>
 /// <param name="Then">What happens once the player has it.</param>
-internal sealed record Grant(Item Item, EquipmentSlot[] Slots, Action Then = null);
+/// <param name="Gun">If it is one.</param>
+internal sealed record Grant(Item Item, EquipmentSlot[] Slots, Action Then = null, Gun Gun = null);
 
 /// <summary>Takes the player's gear away and hands out new gear.</summary>
 internal static class Gear
 {
     private const float SecondsBetween = 0.25f;
     private const float GiveUpAfter = 20;
+    private const float GiveUpOnGunAfter = 90;
     private const float GiveUpStoringAfter = 3;
     private const int MostTries = 15;
     private const int MostSpareRounds = 120;
@@ -31,7 +34,10 @@ internal static class Gear
         EquipmentSlot.FaceCover, EquipmentSlot.SecuredContainer
     };
 
-    private static readonly EquipmentSlot[] GunSlots = { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster };
+    // The usual place first. The others are for when the player moved a gun there.
+    private static readonly EquipmentSlot[] PrimarySlots = { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon };
+    private static readonly EquipmentSlot[] SecondarySlots = { EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.FirstPrimaryWeapon };
+    private static readonly EquipmentSlot[] PistolSlots = { EquipmentSlot.Holster, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.FirstPrimaryWeapon };
 
     private static readonly EquipmentSlot[] Changeable =
     {
@@ -44,41 +50,52 @@ internal static class Gear
     // The game's own places for what is on the quick keys.
     private static readonly EquipmentSlot[] HealStorage = { EquipmentSlot.Pockets, EquipmentSlot.TacticalVest, EquipmentSlot.Backpack };
 
+    /// <param name="Magazine">The kind it takes, or nothing for loose rounds only.</param>
+    private sealed record Owned(Gun Gun, Weapon Weapon, string Magazine);
+
+    // At most one primary and one secondary.
+    private static readonly Dictionary<bool, Owned> Guns = new();
     private static readonly Queue<Grant> Waiting = new();
     private static readonly List<Il2CppSystem.Threading.Tasks.Task> Loading = new();
     private static readonly Dictionary<string, string> AmmoOf = new();
     private static readonly Dictionary<string, Item> Builds = new();
+    private static readonly Dictionary<string, (Magazine Magazine, int Most)> AfterReload = new();
     private static float _next;
     private static float _since;
     private static float _quietUntil;
     private static readonly Queue<(Item Item, int Tries)> Useless = new();
     private static Grant _wearing;
     private static Item _old;
-    private static Item _oldGun;
+    private static bool _takesInHands;
     private static readonly HandOver HandOver = new();
     private static Weapon _toHands;
     private static float _toHandsAt;
     private static float _nextTidy;
-    private static string _oldAmmo;
 
     public static void Reset()
+    {
+        Guns.Clear();
+        ForgetWork();
+    }
+
+    private static void ForgetWork()
     {
         Waiting.Clear();
         Loading.Clear();
         AmmoOf.Clear();
         Builds.Clear();
-        _oldAmmo = null;
+        AfterReload.Clear();
         Useless.Clear();
         _wearing = null;
         _old = null;
-        _oldGun = null;
+        _takesInHands = false;
         _toHands = null;
     }
 
-    /// <summary>For another run in the same raid. What is worn and the gun go when their replacements come, with all that is in them.</summary>
+    /// <summary>For another run in the same raid. What is worn and the guns go when their replacements come, with all that is in them.</summary>
     public static void StartOver(Player me)
     {
-        Reset();
+        ForgetWork();
         var pockets = me.Equipment.GetSlot(EquipmentSlot.Pockets)?.ContainedItem?.TryCast<CompoundItem>();
         if (pockets != null)
         {
@@ -153,16 +170,18 @@ internal static class Gear
     }
 
     /// <summary>The gun first, loaded, then what feeds it.</summary>
-    public static List<Grant> Armed(Gun gun, EquipmentSlot[] slots)
+    public static List<Grant> Armed(Gun gun, SightOption sight)
     {
         var item = CreateBuild(gun);
+        Sights.Put(item, sight);
         var weapon = item.Cast<Weapon>();
         if (gun.Magazine != null && weapon.GetCurrentMagazine() == null)
         {
             weapon.GetMagazineSlot().Add(Create(gun.Magazine));
         }
 
-        var grants = new List<Grant> { new(item, slots) };
+        var slots = gun.Pistol ? PistolSlots : GunRoles.IsSecondary(gun) ? SecondarySlots : PrimarySlots;
+        var grants = new List<Grant> { new(item, slots, null, gun) };
         var magazine = weapon.GetCurrentMagazine();
         var cylinder = magazine?.TryCast<CylinderMagazine>();
         if (cylinder != null)
@@ -194,7 +213,7 @@ internal static class Gear
         var modes = (Weapon.EFireMode[])weapon.FireMode.AvailableEFireModes;
         var speed = Array.IndexOf(modes, Weapon.EFireMode.fullauto) >= 0 ? "Full auto" : Array.IndexOf(modes, Weapon.EFireMode.burst) >= 0 ? "Bursts" : weapon.BoltAction ? "Bolt action" : "Single shots";
         var rounds = weapon.GetCurrentMagazine()?.MaxCount ?? weapon.Chambers.Length;
-var ammo = Create(gun.Ammo).Cast<Ammo>();
+        var ammo = Create(gun.Ammo).Cast<Ammo>();
         var stats = ammo.AmmoTemplate;
         return $"{speed}, {rounds} round{(rounds == 1 ? "" : "s")}\n{(gun.Spares == 0 ? "" : $"{Spares(gun)} spare magazines, ")}{LooseRounds(gun)} loose rounds\n"
             + AmmoText.Describe(ammo.Name.Localized(), stats.Damage, stats.PenetrationPower, stats.ProjectileCount);
@@ -228,9 +247,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             return Create(gun.Item);
         }
 
-        var item = MarkAsNew(build.CloneItem());
-        Sights.AddTo(item, gun);
-        return item;
+        return MarkAsNew(build.CloneItem());
     }
 
     private static IEnumerable<Grant> Loose(Gun gun, int rounds)
@@ -282,18 +299,22 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             }
         }
 
-        var loading = Singleton<GameWorld>.Instance.ObjectsFactory.LoadBundlesAndCreatePools(
+        return Singleton<GameWorld>.Instance.ObjectsFactory.LoadBundlesAndCreatePools(
             ObjectsFactory.PoolsCategory.Raid,
             ObjectsFactory.AssemblyType.Local,
             models.Cast<Il2CppSystem.Collections.Generic.ICollection<ResourceKey>>(),
-            JobYieldPriority.General);
-        Loading.Add(loading);
-        return loading;
+            JobYieldPriority.Immediate);
     }
 
     public static void Give(List<Grant> grants)
     {
-        Load(grants);
+        // Only for these. Those of the cards that were not picked can take longer.
+        var loading = Load(grants);
+        if (loading != null)
+        {
+            Loading.Add(loading);
+        }
+
         foreach (var grant in grants)
         {
             Waiting.Enqueue(grant);
@@ -301,6 +322,9 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
 
         _since = Time.time;
     }
+
+    /// <summary>Whether something is still on its way to the player.</summary>
+    public static bool IsBusy => Waiting.Count > 0 || _toHands != null;
 
     public static bool IsWaiting(Item item)
     {
@@ -345,15 +369,32 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         }
 
         Tidy(me);
+        FillAfterReload(me);
         if (Waiting.Count == 0)
         {
             return;
         }
 
         var late = Time.time - _since > GiveUpAfter;
-        if (!late && Loading.Exists(task => !task.IsCompleted))
+        if (Loading.Exists(task => !task.IsCompleted))
         {
-            return;
+            if (!late)
+            {
+                return;
+            }
+
+            if (Waiting.Peek().Gun is { } gun)
+            {
+                // A gun without its model breaks the hands for good, so the player rather keeps the old one.
+                if (Time.time - _since > GiveUpOnGunAfter)
+                {
+                    LastShiftPlugin.LogSource.LogWarning($"The models of {gun.Name} did not load.");
+                    Waiting.Dequeue();
+                    _since = Time.time;
+                }
+
+                return;
+            }
         }
 
         foreach (var task in Loading)
@@ -364,12 +405,16 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             }
         }
 
-        Loading.Clear();
+        Loading.RemoveAll(task => task.IsCompleted);
         var grant = Waiting.Peek();
         if (grant.Slots == null ? Store(me, grant.Item) : Wear(me, grant))
         {
             Waiting.Dequeue();
-            _since = Time.time;
+            if (Loading.Count == 0)
+            {
+                _since = Time.time;
+            }
+
             grant.Then?.Invoke();
         }
         else if (late || (grant.Slots == null && Time.time - _since > GiveUpStoringAfter))
@@ -380,91 +425,119 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         }
     }
 
-    /// <summary>Fills every magazine, and replaces the ones that were left behind.</summary>
+    /// <summary>Fills every magazine of both guns, and replaces the ones that were left behind.</summary>
     public static void Restock()
     {
-        var gun = Cards.Gun;
-        if (gun == null)
-        {
-            return;
-        }
-
         var me = Singleton<GameWorld>.Instance.MainPlayer;
         AddAmmo(int.MaxValue);
-        Give(new(Loose(gun, Math.Max(0, LooseRounds(gun) - CountLoose(me, gun.Ammo)))));
-        if (gun.Spares == 0)
+        var grants = new List<Grant>();
+
+        // Two guns can share their rounds or even their magazines, and then need enough for both.
+        foreach (var same in Guns.Values.GroupBy(owned => owned.Gun.Ammo))
         {
-            return;
+            grants.AddRange(Loose(same.First().Gun, Math.Max(0, same.Sum(owned => LooseRounds(owned.Gun)) - CountLoose(me, same.Key))));
         }
 
-        var magazineId = CurrentGun(me)?.TryCast<Weapon>()?.GetCurrentMagazine()?.StringTemplateId;
-        if (magazineId == null)
+        foreach (var same in Guns.Values.Where(owned => owned.Gun.Spares > 0 && owned.Magazine != null).GroupBy(owned => owned.Magazine))
         {
-            // It is being reloaded. The spare ones tell which it takes.
-            magazineId = Magazines(me).Find(magazine => AmmoOf.ContainsKey(magazine.StringTemplateId))?.StringTemplateId;
+            for (var i = Magazines(me).FindAll(magazine => magazine.StringTemplateId == same.Key).Count; i < same.Sum(owned => Spares(owned.Gun) + 1); i++)
+            {
+                var spare = Create(same.Key);
+                Refill(spare.Cast<Magazine>(), same.First().Gun.Ammo);
+                grants.Add(new(spare, null));
+            }
         }
 
-        if (magazineId == null)
-        {
-            return;
-        }
-
-        var spares = new List<Grant>();
-        for (var i = Magazines(me).FindAll(magazine => magazine.StringTemplateId == magazineId).Count; i < Spares(gun) + 1; i++)
-        {
-            var spare = Create(magazineId);
-            Refill(spare.Cast<Magazine>(), gun.Ammo);
-            spares.Add(new(spare, null));
-        }
-
-        Give(spares);
+        Give(grants);
     }
 
     /// <summary>An ammo pack: two magazines' worth, or some loose rounds. What does not fit in the magazines goes in the bags.</summary>
-    public static void OpenPack()
+    /// <param name="gun">The one it was dropped for. If it was replaced since, the new one gets it.</param>
+    public static void OpenPack(Gun gun)
     {
-        var gun = Cards.Gun;
-        if (gun == null)
+        if (!Guns.TryGetValue(GunRoles.IsSecondary(gun), out var owned))
         {
             return;
         }
 
-        if (gun.Spares == 0)
+        gun = owned.Gun;
+        if (gun.Spares == 0 || owned.Magazine == null)
         {
             Give(new(Loose(gun, LooseRounds(gun) / 2)));
             return;
         }
 
         var me = Singleton<GameWorld>.Instance.MainPlayer;
-        var left = AddAmmo(2 * (Magazines(me).Find(magazine => AmmoOf.ContainsKey(magazine.StringTemplateId))?.MaxCount ?? 0));
+        var left = AddAmmo(2 * (Magazines(me).Find(magazine => magazine.StringTemplateId == owned.Magazine)?.MaxCount ?? 0), owned.Magazine);
         Give(new(Loose(gun, Math.Clamp(MostSpareRounds - CountLoose(me, gun.Ammo), 0, left))));
     }
 
-    public static void AddRounds(Magazine magazine, int most)
+    /// <summary>The gun in the hands, or else the one that was there last, or any.</summary>
+    public static Gun GunInUse(Player me)
+    {
+        foreach (var item in new[] { me.HandsController?.Item, me.LastEquippedWeaponOrKnifeItem })
+        {
+            var owned = item == null ? null : Guns.Values.FirstOrDefault(owned => owned.Weapon.Id == item.Id);
+            if (owned != null)
+            {
+                return owned.Gun;
+            }
+        }
+
+        return Guns.Values.FirstOrDefault()?.Gun;
+    }
+
+    /// <returns>How many it takes, maybe only after the reload that is going on.</returns>
+    public static int AddRounds(Magazine magazine, int most)
     {
         // Rounds in a revolver sit in slots of their own, which the hands are busy with.
         if (magazine == null || magazine.TryCast<CylinderMagazine>() != null || magazine.Count >= magazine.MaxCount)
         {
-            return;
+            return 0;
         }
 
         var ammo = magazine.FirstRealAmmo()?.StringTemplateId ?? AmmoOf.GetValueOrDefault(magazine.StringTemplateId);
-        if (ammo != null)
+        if (ammo == null)
         {
-            Refill(magazine, ammo, most);
+            return 0;
+        }
+
+        var missing = Math.Min(magazine.MaxCount - magazine.Count, most);
+        if (IsReloading(Singleton<GameWorld>.Instance.MainPlayer))
+        {
+            // The reload puts in as many as were missing when it began. Together it would be too much.
+            AfterReload[magazine.Id] = (magazine, Math.Max(most, AfterReload.GetValueOrDefault(magazine.Id).Most));
+            return missing;
+        }
+
+        Refill(magazine, ammo, missing);
+        return missing;
+    }
+
+    private static void FillAfterReload(Player me)
+    {
+        if (AfterReload.Count == 0 || IsReloading(me))
+        {
+            return;
+        }
+
+        var late = new List<(Magazine Magazine, int Most)>(AfterReload.Values);
+        AfterReload.Clear();
+        foreach (var (magazine, most) in late)
+        {
+            AddRounds(magazine, most);
         }
     }
 
+    /// <param name="kind">Only for magazines of this kind, or for all.</param>
     /// <returns>How many did not fit.</returns>
-    private static int AddAmmo(int rounds)
+    private static int AddAmmo(int rounds, string kind = null)
     {
         foreach (var magazine in Magazines(Singleton<GameWorld>.Instance.MainPlayer))
         {
-            if (rounds > 0 && AmmoOf.ContainsKey(magazine.StringTemplateId))
+            if (rounds > 0 && AmmoOf.ContainsKey(magazine.StringTemplateId) && (kind == null || magazine.StringTemplateId == kind))
             {
-                var before = magazine.Count;
-                AddRounds(magazine, rounds);
-                rounds -= magazine.Count - before;
+                rounds -= AddRounds(magazine, rounds);
             }
         }
 
@@ -531,15 +604,17 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         }
     }
 
-    /// <summary>A new gun takes the place of the one in use, and anything else of what is worn there.</summary>
+    /// <summary>A new primary takes the place of the old primary, a new secondary that of the old secondary, and anything else of what is worn there.</summary>
     /// <returns>Whether it is done. The game needs a moment to take the old one away.</returns>
     private static bool Wear(Player me, Grant grant)
     {
         if (_wearing != grant)
         {
             _wearing = grant;
-            _oldGun = grant.Item.TryCast<Weapon>() == null ? null : CurrentGun(me);
-            SetOld(_oldGun ?? me.Equipment.GetSlot(grant.Slots[0]).ContainedItem);
+            var old = grant.Gun == null ? me.Equipment.GetSlot(grant.Slots[0]).ContainedItem : Guns.GetValueOrDefault(GunRoles.IsSecondary(grant.Gun))?.Weapon;
+            var hands = me.HandsController?.Item;
+            _takesInHands = grant.Gun != null && (!GunRoles.IsSecondary(grant.Gun) || hands?.TryCast<Weapon>() == null || hands.Id == old?.Id);
+            SetOld(old);
         }
 
         if (_old != null && SlotOf(me, _old) != null)
@@ -568,10 +643,12 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             var gun = grant.Item.TryCast<Weapon>();
             if (gun != null)
             {
-                DropAmmoOf(me, grant);
-                RememberAmmo(gun.GetCurrentMagazine());
-                _toHands = gun;
-                _toHandsAt = Time.time + SecondsBeforeHands;
+                TakeOver(me, new(grant.Gun, gun, gun.GetCurrentMagazine()?.StringTemplateId));
+                if (_takesInHands)
+                {
+                    _toHands = gun;
+                    _toHandsAt = Time.time + SecondsBeforeHands;
+                }
             }
 
             return true;
@@ -591,29 +668,6 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
     {
         _old = item;
         HandOver.Start(Time.time);
-    }
-
-    /// <summary>The gun in the hands, or the last one that was, or any.</summary>
-    private static Item CurrentGun(Player me)
-    {
-        foreach (var item in new[] { me.HandsController?.Item, me.LastEquippedWeaponOrKnifeItem })
-        {
-            if (item?.TryCast<Weapon>() != null && SlotOf(me, item) != null)
-            {
-                return item;
-            }
-        }
-
-        foreach (var name in GunSlots)
-        {
-            var item = me.Equipment.GetSlot(name).ContainedItem;
-            if (item != null)
-            {
-                return item;
-            }
-        }
-
-        return null;
     }
 
     private static Slot SlotOf(Player me, Item item)
@@ -744,20 +798,23 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         });
     }
 
-    /// <summary>It would only fill the bags, unless the new gun takes it too.</summary>
-    private static void DropAmmoOf(Player me, Grant next)
+    /// <summary>The ammo of the old gun would only fill the bags, unless one of the two that are left takes it.</summary>
+    private static void TakeOver(Player me, Owned next)
     {
-        var kept = next.Item.Cast<Weapon>().GetCurrentMagazine()?.StringTemplateId;
+        var secondary = GunRoles.IsSecondary(next.Gun);
+        var old = Guns.GetValueOrDefault(secondary);
+        Guns[secondary] = next;
+        RememberAmmo(next.Weapon.GetCurrentMagazine());
         foreach (var item in me.Equipment.GetAllItems().ToManagedList())
         {
-            var isOldMagazine = AmmoOf.ContainsKey(item.StringTemplateId) && item.StringTemplateId != kept && SlotOf(me, item) == null;
-            if (item.Id != next.Item.Id && ((isOldMagazine && item.CurrentAddress?.Container?.ParentItem?.TryCast<Weapon>() == null) || (_oldAmmo != null && IsLoose(item, _oldAmmo))))
+            var isOldMagazine = AmmoOf.ContainsKey(item.StringTemplateId) && Guns.Values.All(owned => owned.Magazine != item.StringTemplateId)
+                && item.CurrentAddress?.Container?.ParentItem?.TryCast<Weapon>() == null;
+            var isOldAmmo = old != null && Guns.Values.All(owned => owned.Gun.Ammo != old.Gun.Ammo) && IsLoose(item, old.Gun.Ammo);
+            if (isOldMagazine || isOldAmmo)
             {
                 Discard(item);
             }
         }
-
-        _oldAmmo = Cards.Gun?.Ammo;
     }
 
     private static void Tidy(Player me)

@@ -9,6 +9,7 @@ using Comfort.Common;
 using EFT;
 using EFT.Animations;
 using EFT.Ballistics;
+using EFT.InputSystem;
 using EFT.InventoryLogic;
 using EFT.UI;
 using EFT.UI.Matchmaker;
@@ -20,7 +21,7 @@ using UnityEngine;
 namespace LastShift;
 
 /// <summary>A run on Factory: waves of enemies, and one of three cards to pick between them.</summary>
-[BepInPlugin("com.vttodorov.lastshift", "VTTodorov-LastShift", "1.2.1")]
+[BepInPlugin("com.vttodorov.lastshift", "VTTodorov-LastShift", "1.2.2")]
 [BepInDependency("com.sptushonka.core", "~5.0.0")]
 public class LastShiftPlugin : BasePlugin
 {
@@ -63,6 +64,7 @@ public class LastShiftPlugin : BasePlugin
         new UnloadMagazinePatch().Enable();
         new UnloadWaitPatch().Enable();
         new QuickKeyPatch().Enable();
+        new NumberKeysPatch().Enable();
         ModulePatch.Summarise("Last Shift");
     }
 }
@@ -564,5 +566,27 @@ public class QuickKeyPatch : ModulePatch
     public static void PatchPostfix(Item item, ref bool __result)
     {
         __result |= Run.OwnsRaid && Heals.IsCarriedHeal(item);
+    }
+}
+
+/// <summary>Holding a card's key would also change the gun in the hands or start healing.</summary>
+public class NumberKeysPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return AccessTools.Method(typeof(GamePlayerOwner), nameof(GamePlayerOwner.TranslateCommand));
+    }
+
+    [PatchPrefix]
+    public static bool PatchPrefix(ECommand command, ref InputNode.ETranslateResult __result)
+    {
+        if (!Run.ShowsCards || command is not (ECommand.SelectFirstPrimaryWeapon or ECommand.SelectSecondPrimaryWeapon or ECommand.SelectSecondaryWeapon
+            or ECommand.QuickSelectSecondaryWeapon or ECommand.SelectFastSlot4 or ECommand.PressSlot4))
+        {
+            return true;
+        }
+
+        __result = InputNode.ETranslateResult.Block;
+        return false;
     }
 }

@@ -29,7 +29,7 @@ public static class Goals
         new("kills", "Kill 100 enemies in all your runs", "Second life", false, facts => facts.TotalKills >= 100),
         new("clean", "Clear 3 waves in one run without being hurt", "Saiga-9", true, facts => facts.CleanWaves >= 3),
         new("far", "Get 3 kills from 40 m or more in one run", "Hunted", false, facts => facts.LongShots >= 3),
-        new("pistol", "Kill a boss while your gun is a pistol", "Desert Eagle .50", true, facts => facts.PistolBoss),
+        new("pistol", "Kill a boss with a pistol in your hands", "Desert Eagle .50", true, facts => facts.PistolBoss),
         new("win", "Win a shift", "All in", false, facts => facts.WonLevel >= 0),
         new("win3", "Win at level 3 or higher", "PPSh-41", true, facts => facts.WonLevel >= 3)
     };

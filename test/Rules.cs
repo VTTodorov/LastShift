@@ -121,4 +121,14 @@ File.WriteAllText(pf,"[{\"Points\":29481,\"Waves\":9,\"Kills\":50,\"Headshots\":
   Is("a perk and how far it is", Plain(new OwnedPerk("Reaper","More.",false,"12% now")), "YOUR PERKS||Reaper  12% now|More.");
   Is("the same one twice is one line", Plain(new OwnedPerk("Thick skin","Less.",false), new OwnedPerk("All in","Triple.",true), new OwnedPerk("Thick skin","Less.",false)), "YOUR PERKS||Thick skin  x2|Less.||All in|Triple.");
 }
+{
+  foreach(var second in new[]{false,true}) for(var step=0;step<=6;step++){ var at=GunRoles.At(step,second); Is($"step {step} {(second?"secondaries":"primaries")}: enough, no gun twice, right kind", (at.Count>=5, at.Distinct().Count()==at.Count, at.All(g=>GunRoles.IsSecondary(g)==second && g.Step<=step)), (true,true,true)); Console.WriteLine($"      {at.Count}: {string.Join(", ",at.Select(g=>g.Name))}"); }
+  Is("every gun is offered somewhere", GunList.All.Count(g=>Enumerable.Range(0,7).Any(s=>GunRoles.At(s,GunRoles.IsSecondary(g)).Contains(g))), GunList.All.Length);
+  Is("every pistol is a secondary", GunList.All.Where(g=>g.Pistol).All(GunRoles.IsSecondary), true);
+  var per=GunList.All.ToDictionary(g=>g.Name,g=>SightList.All.Where(x=>x.Preset==g.Preset).ToList());
+  Is("at most four sights", per.Values.Max(x=>x.Count), 4); Is("no sight twice", per.Values.All(x=>x.Select(y=>y.Sight).Distinct().Count()==x.Count), true);
+  Is("the part put on last is the sight", SightList.All.Where(x=>x.Parts.Length>0).All(x=>x.Parts[^1]==x.Sight && x.Place.Length>0), true);
+  Is("sights only for guns there are", SightList.All.All(x=>GunList.All.Any(g=>g.Preset==x.Preset)), true);
+  Is("builds without any sight get one", new[]{"STM-9","ADAR 2-15","VPO-215","MDR 5.56","M4A1 LVOA","M700","AXMC .338"}.All(n=>per[n].Count==4), true);
+}
 Console.WriteLine(bad==0?"ALL GOOD":bad+" FAILED");

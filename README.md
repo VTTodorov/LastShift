@@ -1,6 +1,6 @@
 # Last Shift
 
-Wave after wave on Factory, roguelike style. Start with a PACA vest and an old steel helmet, pick a gun, and choose a card after every wave. Your own gear is never at risk.
+Wave after wave on Factory, roguelike style. Start with a PACA vest and an old steel helmet, pick two guns, and choose a card after every wave. Your own gear is never at risk.
 
 A mod for SPT 5.0.1. It has a client part and a server part, both in the same zip, and needs no other mods.
 
@@ -8,7 +8,8 @@ A mod for SPT 5.0.1. It has a client part and a server part, both in the same zi
 
 - Adds **Last Shift** to the map select screen, next to Factory.
 - Sends waves of scavs, PMCs and raiders after you, with a boss wave every fifth wave.
-- Offers three cards after each wave: supplies or a survival perk, a new gun, and a damage perk, a curse or a mystery box.
+- Offers four cards after each wave: supplies or a survival perk, a new primary, a new secondary, and a damage perk, a curse or a mystery box.
+- Shows what is on a gun before you pick it, and lets you choose its sight on most of them.
 - Has 141 guns, 39 perks and 7 curses, so runs turn out different.
 - Can be won: clear wave 10, then go home, go on without end, or start the next level.
 - Has 8 levels, each with one more rule that makes it harder.
@@ -38,7 +39,7 @@ To remove the mod, delete both folders. Your best scores and your progress are i
 ## How to play
 
 1. Choose your PMC, then **Last Shift** on the map select screen, and start the raid.
-2. Pick your first gun. Hold **1**, **2** or **3** for half a second to take a card.
+2. Pick a primary and a secondary. Hold **1**, **2**, **3** or **4** for half a second to take a card.
 3. Survive the wave. The next one comes 10 seconds after you pick a card.
 4. After a boss wave you can hold **0** to leave alive, or pick a card and go on.
 5. Clear wave 10 to win. Then hold **1** to keep going, **2** to start the next level right there, or **3** to go home.
@@ -60,7 +61,7 @@ Winning opens the next level. You choose the level before a run, and every level
 | 3 | Two raiders come with every boss wave |
 | 4 | You take 15% more damage |
 | 5 | Enemies drop half as much |
-| 6 | Two cards to pick from, not three |
+| 6 | Three cards to pick from, not four |
 | 7 | You start with a random curse |
 | 8 | One more boss in every boss wave |
 
@@ -75,7 +76,7 @@ Winning opens the next level. You choose the level before a run, and every level
 | Kill 100 enemies in all your runs | Second life card |
 | Clear 3 waves in one run without being hurt | Saiga-9 as a first gun |
 | Get 3 kills from 40 m or more in one run | Hunted card |
-| Kill a boss while your gun is a pistol | Desert Eagle .50 as a first gun |
+| Kill a boss with a pistol in your hands | Desert Eagle .50 as a first gun |
 | Win a shift | All in card |
 | Win at level 3 or higher | PPSh-41 as a first gun |
 
@@ -95,7 +96,10 @@ The money comes in a message from the Shift Foreman, apart from your quest rewar
 ## Good to know
 
 - Enemies can't be looted during a run, and there is no loot on the map. Some enemies drop ammo or heals instead.
-- A new gun replaces the one you have.
+- You carry one primary and one secondary. A new gun only replaces the one of its kind. Pistols and the smallest submachine guns are secondaries.
+- After you pick a gun, you can choose its sight: a red dot for short range or a scope for medium range. Some old guns only have their iron sights.
+- While cards are on the screen, **1** to **4** only pick cards. They don't change your gun or heal you.
+- Ammo packs are for the gun in your hands.
 - Magazines fill and empty instantly during a run.
 - Every wave starts with full health: destroyed limbs, bleeds and fractures are healed too.
 - You don't get hungry or thirsty.

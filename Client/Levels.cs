@@ -12,7 +12,7 @@ public enum Rule
     Bodyguards,
     Fragile,
     FewDrops,
-    TwoCards,
+    FewerCards,
     Cursed,
     MoreBosses
 }
@@ -50,7 +50,7 @@ public static class Levels
             Rule.Bodyguards => "Two raiders come with every boss wave",
             Rule.Fragile => "You take 15% more damage",
             Rule.FewDrops => "Enemies drop half as much",
-            Rule.TwoCards => "Two cards to pick from, not three",
+            Rule.FewerCards => "Three cards to pick from, not four",
             Rule.Cursed => "You start with a random curse",
             _ => "One more boss in every boss wave"
         };

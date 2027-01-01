@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -19,11 +20,24 @@ internal static class Hud
     private static TextMeshProUGUI _perks;
     private static Image _shade;
     private static readonly Color BackColor = new(0, 0, 0, 0.6f);
-    private static readonly Vector2 CardSize = new(420, 290);
-    private const float CardGap = 24;
+    private const int MostCards = 4;
     private const float CardPadding = 18;
+    private const float CardsTop = 244;
 
-    private sealed record CardView(Image Back, TextMeshProUGUI Kind, TextMeshProUGUI Name, TextMeshProUGUI Text, TextMeshProUGUI Key);
+    // What the lists at the edges need.
+    private const float EdgeWidth = 285;
+    private const float ListWidth = 262;
+    private const float NarrowListWidth = 235;
+    private const float PictureHeight = 110;
+
+    private sealed record Layout(Vector2 Size, float Gap, float LargestText);
+
+    private static readonly Layout Wide = new(new(420, 290), 24, 20);
+    private static readonly Layout Tall = new(new(330, 440), 12, 16);
+
+    private sealed record CardView(Image Back, TextMeshProUGUI Kind, TextMeshProUGUI Name, TextMeshProUGUI Text, TextMeshProUGUI Key, Image Picture);
+
+    private static Layout _layout;
 
     private static readonly List<CardView> Cards = new();
     private static Image _titleBack;
@@ -105,6 +119,12 @@ internal static class Hud
     public static void ShowCards(IReadOnlyList<Card> cards, int held, float progress)
     {
         Build();
+        var layout = cards.Count == MostCards || cards.Any(card => card?.Gun != null) ? Tall : Wide;
+        Arrange(layout);
+
+        // On a narrow screen they would cover what is at the edges.
+        var total = cards.Count * (layout.Size.x + layout.Gap);
+        var scale = layout == Wide ? 1 : Mathf.Clamp((_root.GetComponent<RectTransform>().rect.width - 2 * EdgeWidth) / total, 0.7f, 1);
         for (var i = 0; i < Cards.Count; i++)
         {
             var view = Cards[i];
@@ -112,12 +132,17 @@ internal static class Hud
             view.Back.gameObject.SetActive(card != null);
             if (card != null)
             {
-                view.Back.rectTransform.anchoredPosition = new Vector2((i - (cards.Count - 1) / 2f) * (CardSize.x + CardGap), 0);
+                view.Back.rectTransform.anchoredPosition = new Vector2((i - (cards.Count - 1) / 2f) * (layout.Size.x + layout.Gap) * scale, -CardsTop);
+                view.Back.rectTransform.localScale = new Vector3(scale, scale, 1);
                 view.Back.color = i == held ? Color.Lerp(CardColor, HeldColor, 0.3f + progress * 0.7f) : CardColor;
                 view.Kind.text = $"<color=#{card.Tint}>{card.Kind}</color>";
                 view.Name.text = card.Name;
                 view.Text.text = card.Text;
                 view.Key.text = $"Hold <b>{i + 1}</b>";
+                var picture = card.Gun == null ? null : Pictures.Of(card.Items[0].Item);
+                view.Picture.enabled = picture != null;
+                view.Picture.sprite = picture;
+                Place(view.Text, layout, card.Gun == null ? 82 : 90 + PictureHeight, 50);
             }
         }
     }
@@ -231,30 +256,66 @@ internal static class Hud
         _perks.rectTransform.pivot = new Vector2(0, 1);
         _perks.rectTransform.anchoredPosition = new Vector2(30, 0);
         _perks.alignment = TextAlignmentOptions.TopLeft;
+        _perks.enableWordWrapping = true;
         _perks.enabled = false;
-        for (var i = 0; i < 3; i++)
+        _layout = null;
+        for (var i = 0; i < MostCards; i++)
         {
             var back = new GameObject("Card").AddComponent<Image>();
             back.rectTransform.SetParent(_root.transform, false);
-            back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 0.64f);
-            back.rectTransform.sizeDelta = CardSize;
+            back.rectTransform.anchorMin = back.rectTransform.anchorMax = new Vector2(0.5f, 1);
+            back.rectTransform.pivot = new Vector2(0.5f, 1);
             back.raycastTarget = false;
-            Cards.Add(new(back, Row(back, 12, 22, 16, 16), Row(back, 36, 38, 18, 28, FontStyles.Bold), Row(back, 82, 164, 13, 20), Row(back, 252, 26, 18, 18)));
+            var picture = new GameObject("Picture").AddComponent<Image>();
+            picture.rectTransform.SetParent(back.transform, false);
+            picture.rectTransform.anchorMin = picture.rectTransform.anchorMax = picture.rectTransform.pivot = new Vector2(0.5f, 1);
+            picture.rectTransform.anchoredPosition = new Vector2(0, -82);
+            picture.preserveAspect = true;
+            picture.raycastTarget = false;
+            picture.enabled = false;
+            Cards.Add(new(back, Row(back, 16, 16), Row(back, 18, 28, FontStyles.Bold), Row(back, 12, 20), Row(back, 18, 18), picture));
             back.gameObject.SetActive(false);
         }
     }
 
     /// <summary>One part of a card. Its text gets smaller if there is too much of it.</summary>
-    private static TextMeshProUGUI Row(Image card, float top, float height, float smallest, float largest, FontStyles style = FontStyles.Normal)
+    private static TextMeshProUGUI Row(Image card, float smallest, float largest, FontStyles style = FontStyles.Normal)
     {
-        var row = Label(card.transform, new Vector2(0.5f, 1), new Vector2(CardSize.x - 2 * CardPadding, height), largest);
+        var row = Label(card.transform, new Vector2(0.5f, 1), Vector2.zero, largest);
         row.rectTransform.pivot = new Vector2(0.5f, 1);
-        row.rectTransform.anchoredPosition = new Vector2(0, -top);
         row.fontStyle = style;
+        row.enableWordWrapping = true;
         row.fontSizeMin = smallest;
         row.fontSizeMax = largest;
         row.enableAutoSizing = smallest < largest;
         return row;
+    }
+
+    private static void Arrange(Layout layout)
+    {
+        if (_layout == layout)
+        {
+            return;
+        }
+
+        _layout = layout;
+        _perks.rectTransform.sizeDelta = new Vector2(layout == Tall ? NarrowListWidth : ListWidth, _perks.rectTransform.sizeDelta.y);
+        foreach (var view in Cards)
+        {
+            view.Back.rectTransform.sizeDelta = layout.Size;
+            view.Picture.rectTransform.sizeDelta = new Vector2(layout.Size.x - 2 * CardPadding, PictureHeight);
+            view.Text.fontSizeMax = layout.LargestText;
+            Place(view.Kind, layout, 12, layout.Size.y - 34);
+            Place(view.Name, layout, 36, layout.Size.y - 74);
+            Place(view.Key, layout, layout.Size.y - 38, 12);
+        }
+    }
+
+    /// <param name="bottom">How much stays free below it.</param>
+    private static void Place(TextMeshProUGUI row, Layout layout, float top, float bottom)
+    {
+        row.rectTransform.sizeDelta = new Vector2(layout.Size.x - 2 * CardPadding, layout.Size.y - top - bottom);
+        row.rectTransform.anchoredPosition = new Vector2(0, -top);
     }
 
     /// <summary>Something dark behind a text, or it cannot be read in front of a bright wall.</summary>

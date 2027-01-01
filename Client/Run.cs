@@ -14,10 +14,12 @@ namespace LastShift;
 internal static class Run
 {
     private const float SecondsToChoose = 45;
+    private const float SecondsForNextCards = 20;
     private const float SecondsBeforeWave = 10;
+    private const float SecondsArmed = 4;
     private const float HoldSeconds = 0.5f;
-    // On 0, because 4 is for healing.
-    private const int LeaveOption = 3;
+    // On 0, because there are up to four cards.
+    private const int LeaveOption = 4;
     private const int RestartOption = 0;
     private const int GiveUpOption = 1;
     private const string Green = "7CC47C";
@@ -45,6 +47,10 @@ internal static class Run
     private static float _held;
     private static int _heldOption = -1;
     private static List<Card> _cards = new();
+    private static bool _choosingSight;
+
+    // The first secondaries, or what is left of the first guns while the player chooses a sight.
+    private static List<Card> _next;
     private static bool _downHandled;
     private static bool _mustRelease;
     private static bool _won;
@@ -53,6 +59,9 @@ internal static class Run
     private static (string Title, string Text)? _downScore;
 
     public static bool IsOn => _phase is Phase.Level or Phase.Choosing or Phase.Breather or Phase.Fighting or Phase.Victory;
+
+    /// <summary>The number keys are for the cards then, and not for guns and heals.</summary>
+    public static bool ShowsCards => _phase is Phase.Level or Phase.Choosing or Phase.Victory or Phase.Down;
 
     /// <summary>From before the player is there until the raid is gone.</summary>
     public static bool OwnsRaid => _phase != Phase.Off;
@@ -98,6 +107,7 @@ internal static class Run
             return;
         }
 
+        FastLoading.Set(_phase is Phase.Level or Phase.Choosing || (_phase == Phase.Breather && Gear.IsBusy) || (_phase == Phase.Fighting && Enemies.NobodyIsHere));
         if (_phase == Phase.Over)
         {
             return;
@@ -109,9 +119,9 @@ internal static class Run
             return;
         }
 
-        if (_wave == 0)
+        if (_wave == 0 || _phase != Phase.Fighting)
         {
-            // Some may still have been on their way when the last run ended.
+            // Some may still have been on their way when the last wave or the last run ended.
             Enemies.Purge();
         }
 
@@ -155,6 +165,12 @@ internal static class Run
                 TickChoice();
                 break;
             case Phase.Breather:
+                if (_wave == 0 && Gear.IsBusy)
+                {
+                    // The first guns can take a while to load, and nobody should meet the first wave with a knife.
+                    _until = Math.Max(_until, Time.time + SecondsArmed);
+                }
+
                 Hud.ShowTitle($"WAVE {_wave + 1}{(_wave + 1 == WavePlan.Final ? "  -  THE LAST ONE" : WavePlan.IsBossWave(_wave + 1) ? "  -  BOSS" : "")}", $"in {Math.Ceiling(_until - Time.time):0}");
                 if (Time.time >= _until)
                 {
@@ -514,26 +530,46 @@ internal static class Run
     {
         _cards = cards;
         _phase = Phase.Choosing;
+        _choosingSight = false;
+        _next = null;
         _until = Time.time + SecondsToChoose;
         _heldOption = -1;
         _held = 0;
+        Load(cards);
+    }
+
+    private static void Load(List<Card> cards)
+    {
         foreach (var card in cards)
         {
-            Gear.Load(card.Items);
+            Gear.Load(card?.Items ?? new());
         }
 
-        LastShiftPlugin.Detail($"Offered: {string.Join(", ", cards.ConvertAll(card => card.Name))}.");
+        LastShiftPlugin.Detail($"Offered: {string.Join(", ", cards.ConvertAll(card => card?.Name ?? "-"))}.");
+    }
+
+    /// <summary>More to choose right after a card.</summary>
+    private static void ChooseMore(List<Card> cards, bool sight)
+    {
+        _cards = cards;
+        _choosingSight = sight;
+        _until = Math.Max(_until, Time.time + SecondsForNextCards);
+        _heldOption = -1;
+        _held = 0;
+        Load(cards);
     }
 
     private static void TickChoice()
     {
-        var mayLeave = _wave > 0 && WavePlan.IsBossWave(_wave);
-        var title = _wave == 0 ? "PICK YOUR FIRST GUN" : $"WAVE {_wave} CLEARED";
+        var noHurry = _wave > 0 && WavePlan.IsBossWave(_wave);
+        var mayLeave = noHurry && !_choosingSight;
+        var title = _choosingSight ? "CHOOSE A SIGHT" : _wave > 0 ? $"WAVE {_wave} CLEARED"
+            : _cards.Contains(null) ? $"NOW YOUR {(_cards[0] == null ? "SECONDARY" : "PRIMARY")}" : "PICK A PRIMARY AND A SECONDARY";
         var hint = mayLeave ? "Pick a card and go on, or hold 0 to leave with double pay" : $"Pick a card  -  {Math.Ceiling(_until - Time.time):0}";
         Hud.ShowTitle(title, $"{hint}  -  Heals on 4, 5, 6: {Heals.Text}");
 
         // Someone who may leave can think about it for as long as they want.
-        if (mayLeave)
+        if (noHurry)
         {
             _until = Time.time + SecondsToChoose;
         }
@@ -549,14 +585,15 @@ internal static class Run
                 return;
             }
 
-            if (option < _cards.Count)
+            if (option < _cards.Count && _cards[option] != null)
             {
                 Take(_cards[option]);
             }
         }
         else if (Time.time >= _until)
         {
-            Take(_cards[UnityEngine.Random.Range(0, _cards.Count)]);
+            var cards = _cards.FindAll(card => card != null);
+            Take(cards[_choosingSight ? 0 : UnityEngine.Random.Range(0, cards.Count)]);
         }
     }
 
@@ -564,11 +601,39 @@ internal static class Run
     {
         LastShiftPlugin.Detail($"Picked: {card.Name}.");
         Hud.HideCards();
+
+        // The same key would also choose from the next cards.
+        _mustRelease = true;
+        card.Taken?.Invoke();
+        if (!_choosingSight)
+        {
+            Cards.Remember(card);
+            _next = _wave == 0 ? OtherRole(card) : null;
+        }
+
+        if (card.Sights != null)
+        {
+            ChooseMore(card.Sights(), true);
+            return;
+        }
+
+        Gear.Give(card.Items);
+        if (_next != null)
+        {
+            ChooseMore(_next, false);
+            return;
+        }
+
         _phase = Phase.Breather;
         _until = Time.time + SecondsBeforeWave;
-        Gear.Give(card.Items);
-        card.Taken?.Invoke();
-        Cards.Remember(card);
+    }
+
+    /// <summary>The first guns that are still to be chosen from, on the same keys as before.</summary>
+    /// <returns>Nothing once there is one of each.</returns>
+    private static List<Card> OtherRole(Card taken)
+    {
+        var left = _cards.ConvertAll(card => card == null || GunRoles.IsSecondary(card.Gun) == GunRoles.IsSecondary(taken.Gun) ? null : card);
+        return left.Exists(card => card != null) ? left : null;
     }
 
     private static void Leave()
@@ -609,6 +674,7 @@ internal static class Run
 
     private static void End()
     {
+        FastLoading.Set(false);
         if (_phase != Phase.Off)
         {
             Camping.Reset();
@@ -621,10 +687,13 @@ internal static class Run
         _reviving = _won = false;
         _wave = 0;
         _cards = new();
+        _next = null;
+        _choosingSight = false;
         Enemies.Reset();
         Perks.Reset();
         Gear.Reset();
         Cards.Reset();
+        Pictures.Reset();
         Loot.Reset();
         Spotter.Reset();
         Killer.Reset();

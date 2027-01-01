@@ -20,6 +20,9 @@ internal static class Enemies
 
     // They are there within 10 seconds, or not at all.
     private const float SecondsUntilReplaced = 13;
+
+    // If nobody came yet, the computer is slow, and more of them would only make it take longer.
+    private const float SecondsToLoad = 30;
     private const float SecondsToLookAround = 4;
     private const float SecondsBetweenReports = 10;
     private const float FarMetres = 45;
@@ -115,7 +118,7 @@ internal static class Enemies
             LastShiftPlugin.LogSource.LogWarning($"{missing.Count} of {Wave.Expected} enemies never arrived.");
             Wave.StopWaiting();
         }
-        else if (missing.Count > 0 && Time.time >= _nextReplacement)
+        else if (missing.Count > 0 && Time.time >= _nextReplacement && (age > SecondsToLoad || missing.Count < Wave.Expected || missing.Count == 1))
         {
             // The game sometimes makes two of them with the same id, and then the second one does not appear.
             _nextReplacement = Time.time + SecondsUntilReplaced;
@@ -203,6 +206,8 @@ internal static class Enemies
     }
 
     public static float Age => Time.time - _started;
+
+    public static bool NobodyIsHere => Alive.Count == 0;
 
     /// <summary>For an enemy that a perk kills or hurts, which the game does not know about.</summary>
     public static void Credit(Player enemy)

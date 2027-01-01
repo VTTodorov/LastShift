@@ -72,7 +72,7 @@ internal static class Scoring
             {
                 Say(line);
                 Career.Killed();
-                _pistolBoss |= FoeOf(death.Role) == Foe.Boss && Cards.Gun?.Pistol == true;
+                _pistolBoss |= FoeOf(death.Role) == Foe.Boss && Gear.GunInUse(me)?.Pistol == true;
                 Career.Check(FactsNow());
             }
         }

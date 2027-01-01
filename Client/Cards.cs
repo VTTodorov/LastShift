@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using EFT;
 using EFT.InventoryLogic;
 
 namespace LastShift;
@@ -8,7 +9,9 @@ namespace LastShift;
 /// <param name="Taken">What it does besides giving its items.</param>
 /// <param name="Once">Whether it is not offered again once it was picked.</param>
 /// <param name="Perk">The one it gives, if it is more than a number.</param>
-internal sealed record Card(string Kind, string Tint, string Name, string Text, List<Grant> Items, Action Taken = null, bool Once = false, Perk? Perk = null);
+/// <param name="Gun">If it is one. Then the card shows a picture of it.</param>
+/// <param name="Sights">What the player chooses from next, each with the gun itself.</param>
+internal sealed record Card(string Kind, string Tint, string Name, string Text, List<Grant> Items, Action Taken = null, bool Once = false, Perk? Perk = null, Gun Gun = null, Func<List<Card>> Sights = null);
 
 /// <summary>The deck. Every offer has something to stay alive with, a gun, and something that changes how the run plays.</summary>
 internal static class Cards
@@ -36,9 +39,6 @@ internal static class Cards
         (2, "Altyn helmet", "5aa7e276e5b5b000171d0647")
     };
 
-    // The usual place first.
-    private static readonly EquipmentSlot[] LongSlots = { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster };
-    private static readonly EquipmentSlot[] PistolSlots = { EquipmentSlot.Holster, EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon };
     // The first ones in the list of curses.
     private const int MildCurses = 5;
     private static readonly HashSet<string> Used = new();
@@ -51,14 +51,10 @@ internal static class Cards
     /// <summary>The same with what they do, for the inventory.</summary>
     public static string Details => PerkText.List(Taken.ConvertAll(card => new OwnedPerk(card.Name, card.Text, card.Kind == "CURSE", card.Perk == null ? "" : Perks.State(card.Perk.Value))));
 
-    /// <summary>The gun picked last.</summary>
-    public static Gun Gun { get; private set; }
-
     public static void Reset()
     {
         Used.Clear();
         Taken.Clear();
-        Gun = null;
     }
 
     public static void Remember(Card card)
@@ -85,18 +81,21 @@ internal static class Cards
         };
     }
 
+    /// <summary>Two primaries, then two secondaries. The player takes one of each.</summary>
     public static List<Card> FirstGuns()
     {
-        // The last one is an unlocked one, or they would hardly ever come up.
-        var guns = GunList.All.Where(gun => gun.Step == 0).OrderBy(_ => Random.Next()).Take(3).ToList();
+        var guns = new[] { false, true }.SelectMany(secondary => GunRoles.At(0, secondary).OrderBy(_ => Random.Next()).Take(2)).ToList();
+
+        // One of them is an unlocked one, or they would hardly ever come up.
         var unlocked = Career.OpenGuns();
         if (unlocked.Count > 0)
         {
             var name = unlocked[Random.Next(unlocked.Count)];
-            guns[^1] = GunList.All.First(gun => gun.Name == name);
+            var gun = GunList.All.First(gun => gun.Name == name);
+            guns[GunRoles.IsSecondary(gun) ? 3 : 1] = gun;
         }
 
-        return guns.ConvertAll(gun => GunCard("FIRST GUN", Blue, gun));
+        return guns.ConvertAll(gun => GunCard(Role(gun), Blue, gun, false));
     }
 
     /// <summary>One that can be survived with the first gun.</summary>
@@ -113,10 +112,11 @@ internal static class Cards
         var cards = new List<Card>
         {
             Pick(Random.Next(2) == 0 ? Supplies(wave) : Survival()),
-            NextGun(wave),
+            NextGun(wave, false),
+            NextGun(wave, true),
             Pick(Wild())
         };
-        if (Career.Has(Rule.TwoCards))
+        if (Career.Has(Rule.FewerCards))
         {
             cards.RemoveAt(Random.Next(cards.Count));
         }
@@ -136,14 +136,19 @@ internal static class Cards
         return free[Random.Next(free.Count)];
     }
 
-    private static Card NextGun(int wave)
+    private static Card NextGun(int wave, bool secondary)
     {
         var step = StepAfter(wave);
         var lucky = step < 6 && Random.NextDouble() < (Perks.Has(Perk.LuckyCharm) ? CharmedChance : LuckyChance);
-        var guns = GunList.All.Where(gun => gun.Step == (lucky ? step + 1 : step)).ToList();
+        var guns = GunRoles.At(lucky ? step + 1 : step, secondary);
         var free = guns.Where(gun => !Used.Contains(gun.Name)).ToList();
         var gun = (free.Count > 0 ? free : guns)[Random.Next(free.Count > 0 ? free.Count : guns.Count)];
-        return GunCard(lucky ? "LUCKY FIND" : "NEW GUN", lucky ? Orange : Blue, gun);
+        return GunCard(lucky ? $"LUCKY FIND  -  {Role(gun)}" : Role(gun), lucky ? Orange : Blue, gun, true);
+    }
+
+    private static string Role(Gun gun)
+    {
+        return GunRoles.IsSecondary(gun) ? "SECONDARY" : "PRIMARY";
     }
 
     private static List<Card> Supplies(int wave)
@@ -304,11 +309,26 @@ internal static class Cards
         return new("PERK", Orange, name, text, new(), taken);
     }
 
-    private static Card GunCard(string kind, string tint, Gun gun)
+    private static Card GunCard(string kind, string tint, Gun gun, bool replaces)
     {
-        var slots = gun.Pistol ? PistolSlots : LongSlots;
-        var items = Gear.Armed(gun, slots);
-        var text = $"{Gear.Describe(items[0].Item.Cast<Weapon>(), gun)}{(kind == "FIRST GUN" ? "" : "\n<color=#9A9A9A>Replaces your gun</color>")}";
-        return new(kind, tint, gun.Name, text, items, () => Gun = gun, true);
+        var choices = Sights.ChoicesFor(gun);
+        var items = Gear.Armed(gun, choices.Count == 1 ? choices[0] : null);
+        var weapon = items[0].Item.Cast<Weapon>();
+        var text = $"{Gear.Describe(weapon, gun)}\n{GunText.Attachments(weapon, choices.Count > 1)}"
+            + (replaces ? $"\n<color=#9A9A9A>Replaces only your {Role(gun).ToLowerInvariant()}</color>" : "");
+        return new(kind, tint, gun.Name, text, items, null, true, null, gun, choices.Count > 1 ? () => choices.ConvertAll(choice => SightCard(gun, choice)) : null);
+    }
+
+    private static Card SightCard(Gun gun, SightOption choice)
+    {
+        var items = Gear.Armed(gun, choice);
+        if (choice == null)
+        {
+            return new("AS IT COMES", Green, "Iron sights", "Nothing in the way.", items, null, false, null, gun);
+        }
+
+        var sight = Gear.Create(choice.Sight).ShortName.Localized();
+        var text = $"{choice.Zoom}\n{(choice.Short ? "Quick to aim. Best indoors and up close." : "Magnified. Best down the long halls.")}";
+        return new(choice.Short ? "SHORT RANGE" : "MEDIUM RANGE", choice.Short ? Green : Orange, sight, text, items, null, false, null, gun);
     }
 }

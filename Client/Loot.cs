@@ -21,6 +21,7 @@ internal static class Loot
     private sealed class Drop
     {
         public string Heal;
+        public Gun Gun;
         public Item Item;
         public Vector3 Place;
         public int Wave;
@@ -78,16 +79,17 @@ internal static class Loot
             var boss = death.Role.ToString().StartsWith("boss");
             var luck = (Perks.Has(Perk.Scrounger) ? 2 : 1) * (Career.Has(Rule.FewDrops) ? Levels.Drops : 1);
             var aside = Vector3.zero;
-            if (Cards.Gun != null && (boss || UnityEngine.Random.value < AmmoChance * luck))
+            var gun = Gear.GunInUse(Singleton<GameWorld>.Instance.MainPlayer);
+            if (gun != null && (boss || UnityEngine.Random.value < AmmoChance * luck))
             {
-                Add(Cards.Gun.Box, null, death.Place, wave);
+                Add(gun.Box, null, gun, death.Place, wave);
                 aside = Vector3.right * 0.5f;
             }
 
             if (boss || UnityEngine.Random.value < HealChance * luck)
             {
                 var heal = Heals.ForDrop();
-                Add(heal, heal, death.Place + aside, wave);
+                Add(heal, heal, null, death.Place + aside, wave);
             }
         }
     }
@@ -139,13 +141,14 @@ internal static class Loot
         }
     }
 
-    private static void Add(string templateId, string heal, Vector3 place, int wave)
+    private static void Add(string templateId, string heal, Gun gun, Vector3 place, int wave)
     {
         var item = Gear.Create(templateId);
         Drops.Add(new Drop
         {
             Item = item,
             Heal = heal,
+            Gun = gun,
             Place = place,
             Wave = wave,
             Since = Time.time,
@@ -172,7 +175,7 @@ internal static class Loot
         Remove(drop);
         if (drop.Heal == null)
         {
-            Gear.OpenPack();
+            Gear.OpenPack(drop.Gun);
             Scoring.Say("Ammo pack");
         }
         else
