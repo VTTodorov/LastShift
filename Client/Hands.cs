@@ -18,6 +18,13 @@ internal static class Hands
         _tries = 0;
     }
 
+    /// <summary>Empty hands hold a nameless item too, so asking for the item does not tell.</summary>
+    public static bool AreEmpty(Player me)
+    {
+        var hands = me.HandsController;
+        return hands == null || hands.TryCast<Player.EmptyHandsController>() != null;
+    }
+
     public static void Empty(Player me)
     {
         _tries = 0;
@@ -45,15 +52,20 @@ internal static class Hands
             return;
         }
 
-        if (Run.IsLying || me.HandsController?.Item != null)
+        if (Run.IsLying)
         {
             _tries = 0;
             return;
         }
 
-        // The game can still be busy with putting it away, and then ignores this.
+        // The game can still be busy with putting the gun away. It then ignores this, or empties the hands again after it.
         _tries--;
         _checkAt = Time.time + SecondsToTake;
+        if (!AreEmpty(me))
+        {
+            return;
+        }
+
         LastShiftPlugin.LogSource.LogWarning("The hands are still empty, taking the gun again.");
         me.TrySetLastEquippedWeapon();
     }

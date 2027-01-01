@@ -22,6 +22,9 @@ internal static class Enemies
 
     // They are there within 10 seconds, or not at all.
     private const float SecondsUntilReplaced = 13;
+
+    // Everyone's game has to load them first. Ordering more meanwhile would only make all of it take longer.
+    private const float SecondsUntilReplacedInTeam = 30;
     private const float SecondsToLookAround = 4;
     private const float SecondsBetweenReports = 10;
     private const float FarMetres = 45;
@@ -59,7 +62,7 @@ internal static class Enemies
         Alive.Clear();
         _started = Time.time;
         _arriveBy = Time.time + SecondsToArrive;
-        _nextReplacement = Time.time + SecondsUntilReplaced;
+        _nextReplacement = Time.time + Patience;
         _nextOrder = 0;
         foreach (var player in Hostile())
         {
@@ -135,7 +138,7 @@ internal static class Enemies
         else if (missing.Count > 0 && Time.time >= _nextReplacement)
         {
             // The game sometimes makes two of them with the same id, and then the second one does not appear.
-            _nextReplacement = Time.time + SecondsUntilReplaced;
+            _nextReplacement = Time.time + Patience;
             LastShiftPlugin.LogSource.LogInfo($"Replacing {string.Join(", ", missing)}, who did not arrive.");
             missing.ForEach(Send);
         }
@@ -226,6 +229,8 @@ internal static class Enemies
         controller.ActivateBotsByWave(wave);
     }
 
+    private static float Patience => Team.IsShared ? SecondsUntilReplacedInTeam : SecondsUntilReplaced;
+
     public static float Age => Time.time - _started;
 
     /// <summary>By a perk, which the game does not know about.</summary>
@@ -261,7 +266,7 @@ internal static class Enemies
             return;
         }
 
-        enemy.ActiveHealthController.ApplyDamage(EBodyPart.Chest, damage, new DamageInfo());
+        enemy.ActiveHealthController.ApplyDamage(EBodyPart.Chest, damage, new DamageInfo { DamageType = EDamageType.Bullet });
         if (enemy.HealthController.IsAlive)
         {
             Credited.Remove(enemy.ProfileId);
@@ -455,7 +460,7 @@ internal static class Enemies
         player.ActiveHealthController?.Kill(EDamageType.Bullet);
         Send(role);
         Wave.Want(role);
-        _nextReplacement = Time.time + SecondsUntilReplaced;
+        _nextReplacement = Time.time + Patience;
         _arriveBy = Time.time + SecondsToArrive;
     }
 

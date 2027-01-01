@@ -5,6 +5,7 @@ using System.Reflection;
 using Comfort.Common;
 using EFT;
 using CommonAssets.Scripts.Game;
+using Diz.Jobs;
 using EFT.InventoryLogic;
 using Fika.Core.Main.ClientClasses;
 using Fika.Core.Main.Components;
@@ -27,6 +28,7 @@ public sealed class Link : ITeamLink
     public static void Start()
     {
         new DownPatch().Enable();
+        new LoadPatch().Enable();
         FikaEventDispatcher.SubscribeEvent<FikaNetworkManagerCreatedEvent>(created => Listen(created.Manager));
         FikaEventDispatcher.SubscribeEvent<FikaGameCreatedEvent>(created => Prepare(created.Game));
         Team.Connect(new Link());
@@ -154,6 +156,27 @@ public class DownPatch : ModulePatch
         {
             Team.LogError($"Could not catch a death. {exception}");
             return true;
+        }
+    }
+}
+
+/// <summary>
+/// The host lets an enemy in once everyone has loaded it, and Fika loads at the lowest priority. That is fine for a few enemies
+/// now and then, but a whole wave would take half a minute.
+/// </summary>
+public class LoadPatch : ModulePatch
+{
+    protected override MethodBase GetTargetMethod()
+    {
+        return AccessTools.Method(typeof(FikaGlobals), nameof(FikaGlobals.ToLoadPriorty));
+    }
+
+    [PatchPostfix]
+    public static void PatchPostfix(ref YieldDelegate __result)
+    {
+        if (Team.OwnsRaid)
+        {
+            __result = JobYieldPriority.Immediate;
         }
     }
 }

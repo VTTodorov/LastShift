@@ -70,7 +70,7 @@ internal static class HealKeys
                 continue;
             }
 
-            if (Team.IsGuest && Time.time < Seen[wanted[i]] + SecondsToReachHost)
+            if (TeamGear.IsWaiting || (Team.IsGuest && Time.time < Seen[wanted[i]] + SecondsToReachHost))
             {
                 continue;
             }

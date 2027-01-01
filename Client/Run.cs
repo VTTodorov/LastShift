@@ -15,6 +15,7 @@ internal static class Run
 {
     private const float SecondsToChoose = 45;
     private const float SecondsBeforeWave = 10;
+    private const float SecondsArmed = 4;
     private const float HoldSeconds = 0.5f;
     // On 0, because 4 is for healing.
     private const int LeaveOption = 3;
@@ -213,6 +214,11 @@ internal static class Run
                 TickPicked();
                 break;
             case Phase.Breather:
+                if (IsUnarmed)
+                {
+                    _until = Math.Max(_until, Time.time + SecondsArmed);
+                }
+
                 Hud.ShowTitle($"WAVE {_wave + 1}{(_wave + 1 == WavePlan.Final ? "  -  THE LAST ONE" : WavePlan.IsBossWave(_wave + 1) ? "  -  BOSS" : "")}", $"in {Math.Ceiling(_until - Time.time):0}");
                 if (Time.time >= _until && !Team.IsGuest)
                 {
@@ -265,7 +271,7 @@ internal static class Run
 
     private static void TellTeam()
     {
-        Team.Tell(new MemberStatus(_run, _ready, IsLying, Perks.Has(Perk.Overtime), Perks.Has(Perk.Hunted)));
+        Team.Tell(new MemberStatus(_run, IsUnarmed ? -1 : _ready, IsLying, Perks.Has(Perk.Overtime), Perks.Has(Perk.Hunted)));
         TeamPhase? phase = _phase switch
         {
             Phase.Level => TeamPhase.Level,
@@ -365,6 +371,7 @@ internal static class Run
         {
             // Not at the blow itself, because the game was still in the middle of it.
             _mustLieDown = false;
+            Team.ForgetHelp();
             Perks.Protect();
             Camping.Reset();
             SetLying(me, true);
@@ -375,7 +382,7 @@ internal static class Run
             // The weapon keys and the one for standing up still work.
             _nextHandsCheck = Time.time + SecondsBetweenHandsChecks;
             me.MovementContext.IsInPronePose = true;
-            if (me.HandsController?.Item != null)
+            if (!Hands.AreEmpty(me))
             {
                 Hands.Empty(me);
             }
@@ -903,6 +910,9 @@ internal static class Run
     {
         Take(_cards[UnityEngine.Random.Range(0, _cards.Count)]);
     }
+
+    /// <summary>The first gun can take a while to load, and nobody should meet the first wave with a knife.</summary>
+    private static bool IsUnarmed => _wave == 0 && _ready == 0 && Gear.IsBusy;
 
     private static void TickPicked()
     {

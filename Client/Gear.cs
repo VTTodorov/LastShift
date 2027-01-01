@@ -48,6 +48,7 @@ internal static class Gear
     private static readonly List<Il2CppSystem.Threading.Tasks.Task> Loading = new();
     private static readonly Dictionary<string, string> AmmoOf = new();
     private static readonly Dictionary<string, Item> Builds = new();
+    private static readonly Dictionary<string, (Magazine Magazine, int Most)> AfterReload = new();
     private static float _next;
     private static float _since;
     private static float _quietUntil;
@@ -67,6 +68,7 @@ internal static class Gear
         Loading.Clear();
         AmmoOf.Clear();
         Builds.Clear();
+        AfterReload.Clear();
         _oldAmmo = null;
         Useless.Clear();
         _wearing = null;
@@ -298,7 +300,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
             ObjectsFactory.PoolsCategory.Raid,
             ObjectsFactory.AssemblyType.Local,
             models.Cast<Il2CppSystem.Collections.Generic.ICollection<ResourceKey>>(),
-            JobYieldPriority.General);
+            JobYieldPriority.Immediate);
     }
 
     public static void Give(List<Grant> grants)
@@ -316,6 +318,9 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
 
         _since = Time.time;
     }
+
+    /// <summary>Whether something is still on its way to the player.</summary>
+    public static bool IsBusy => Waiting.Count > 0 || _toHands != null;
 
     public static bool IsWaiting(Item item)
     {
@@ -360,6 +365,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         }
 
         Tidy(me);
+        FillAfterReload(me);
         if (Waiting.Count == 0)
         {
             return;
@@ -369,6 +375,11 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         if (!late && (Loading.Exists(task => !task.IsCompleted) || TeamGear.IsWaiting))
         {
             return;
+        }
+
+        if (Loading.Count > 0)
+        {
+            LastShiftPlugin.Detail($"Loaded {Loading.FindAll(task => task.IsCompleted).Count} of {Loading.Count} after {Time.time - _since:0.0} s, others ready: {!TeamGear.IsWaiting}.");
         }
 
         foreach (var task in Loading)
@@ -455,19 +466,46 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         Give(new(Loose(gun, Math.Clamp(MostSpareRounds - CountLoose(me, gun.Ammo), 0, left))));
     }
 
-    public static void AddRounds(Magazine magazine, int most)
+    /// <returns>How many it takes, maybe only after the reload that is going on.</returns>
+    public static int AddRounds(Magazine magazine, int most)
     {
         // Rounds in a revolver sit in slots of their own, which the hands are busy with.
         if (magazine == null || magazine.TryCast<CylinderMagazine>() != null || magazine.Count >= magazine.MaxCount)
         {
-            return;
+            return 0;
         }
 
         var ammo = magazine.FirstRealAmmo()?.StringTemplateId ?? AmmoOf.GetValueOrDefault(magazine.StringTemplateId);
-        if (ammo != null)
+        if (ammo == null)
         {
-            Refill(magazine, ammo, most);
-            TeamGear.Touch(magazine);
+            return 0;
+        }
+
+        var missing = Math.Min(magazine.MaxCount - magazine.Count, most);
+        if (IsReloading(Singleton<GameWorld>.Instance.MainPlayer))
+        {
+            // The reload puts in as many as were missing when it began. Together it would be too much, and a teammate's game refuses that.
+            AfterReload[magazine.Id] = (magazine, Math.Max(most, AfterReload.GetValueOrDefault(magazine.Id).Most));
+            return missing;
+        }
+
+        Refill(magazine, ammo, missing);
+        TeamGear.Touch(magazine);
+        return missing;
+    }
+
+    private static void FillAfterReload(Player me)
+    {
+        if (AfterReload.Count == 0 || IsReloading(me))
+        {
+            return;
+        }
+
+        var late = new List<(Magazine Magazine, int Most)>(AfterReload.Values);
+        AfterReload.Clear();
+        foreach (var (magazine, most) in late)
+        {
+            AddRounds(magazine, most);
         }
     }
 
@@ -478,9 +516,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
         {
             if (rounds > 0 && AmmoOf.ContainsKey(magazine.StringTemplateId))
             {
-                var before = magazine.Count;
-                AddRounds(magazine, rounds);
-                rounds -= magazine.Count - before;
+                rounds -= AddRounds(magazine, rounds);
             }
         }
 
@@ -781,7 +817,7 @@ var ammo = Create(gun.Ammo).Cast<Ammo>();
 
     private static void Tidy(Player me)
     {
-        if (_toHands != null && Time.time >= _toHandsAt)
+        if (_toHands != null && Time.time >= _toHandsAt && !TeamGear.IsWaiting)
         {
             me.LastEquippedWeaponOrKnifeItem = _toHands;
             _toHands = null;

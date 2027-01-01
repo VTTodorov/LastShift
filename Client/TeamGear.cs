@@ -83,7 +83,7 @@ internal static class TeamGear
         }
     }
 
-    /// <summary>Right after the player got it.</summary>
+    /// <summary>Right after the player got it. <see cref="IsWaiting"/> until the others have it too.</summary>
     public static void Added(Item item)
     {
         if (!Team.InRaid)
@@ -94,6 +94,9 @@ internal static class TeamGear
         var address = item.CurrentAddress;
         var place = address?.TryCast<GridItemAddress>()?.LocationInGrid;
         Team.Send(TeamMessages.Write(new AddedItem(address.Container.ParentItem.Id, address.Container.ID, place is not null, place?.x ?? 0, place?.y ?? 0, place?.r == ItemRotation.Vertical, Team.Pack(item))));
+
+        // They answer once they have it. Until then the player should not do anything with it that they would hear of.
+        AskToLoad(Gear.ModelsOf(new() { new Grant(item, null) }).ToManagedList());
     }
 
     /// <summary>For something that was refilled or repaired in place.</summary>
@@ -135,17 +138,17 @@ internal static class TeamGear
 
     public static void Tick(Player me)
     {
+        Apply();
         for (var i = Answers.Count - 1; i >= 0; i--)
         {
             var (asker, number, task, until) = Answers[i];
-            if (task == null || task.IsCompleted || Time.time > until)
+            if (Time.time > until || ((task == null || task.IsCompleted) && !Incoming.Exists(change => change.Owner == asker)))
             {
                 Answers.RemoveAt(i);
                 Team.Send(TeamMessages.Write(new LoadAnswer(asker, number)));
             }
         }
 
-        Apply();
         if (Touched.Count > 0 && Time.time >= _nextChange)
         {
             _nextChange = Time.time + SecondsBetweenChanges;

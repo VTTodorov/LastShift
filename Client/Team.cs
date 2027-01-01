@@ -209,6 +209,12 @@ public static class Team
         return deaths;
     }
 
+    /// <summary>For a player who just went down. What is left from the last time would get them up at once.</summary>
+    internal static void ForgetHelp()
+    {
+        _helped = 0;
+    }
+
     /// <summary>For a player who is down.</summary>
     /// <returns>How far a teammate is with getting them up, from 0 to 1.</returns>
     internal static float Help(Player me)
